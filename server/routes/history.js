@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Candidate from '../models/Candidate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { compareResumeVersions } from '../services/scorer.js';
@@ -8,8 +9,9 @@ const router = express.Router();
 /**
  * POST /api/history/compare-direct
  * Compares two arbitrary resume JSON profiles or strings using Gemini.
- * Open to all users (job seekers and recruiters).
+ * Evaluates candidate career progression and version diff.
  */
+
 router.post('/compare-direct', async (req, res) => {
   try {
     const { versionA, versionB } = req.body;
@@ -55,6 +57,9 @@ router.get('/', async (req, res) => {
  */
 router.get('/:candidateId/versions', async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.candidateId)) {
+      return res.status(400).json({ error: 'Invalid candidate ID format' });
+    }
     const base = await Candidate.findOne({
       _id: req.params.candidateId,
       userId: req.session.user.id,
@@ -82,6 +87,10 @@ router.post('/compare', async (req, res) => {
     const { versionAId, versionBId } = req.body;
     if (!versionAId || !versionBId) {
       return res.status(400).json({ error: 'Both versionAId and versionBId are required' });
+    }
+
+    if (!mongoose.isValidObjectId(versionAId) || !mongoose.isValidObjectId(versionBId)) {
+      return res.status(400).json({ error: 'Invalid version ID format' });
     }
 
     const [vA, vB] = await Promise.all([

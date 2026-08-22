@@ -193,4 +193,36 @@ export const SAMPLE_CANDIDATES = [
     ocrUsed: false,
     rawText: 'Emily Zhao\nemily.zhao@webdev.io\nJunior Frontend Developer with 1 year agency experience...',
   },
+  {
+    _id: 'sample-5',
+    fileName: 'alexander_chen_alternate_profile.pdf',
+    name: 'Alexander C. Chen',
+    email: 'al.chen.eng@gmail.com',
+    phone: '+1 (415) 890-1234',
+    skills: ['React', 'TypeScript', 'Node.js', 'Express', 'PostgreSQL', 'MongoDB', 'Docker', 'AWS', 'GraphQL', 'Redis'],
+    experience: [
+      {
+        company: 'Veloce Technologies',
+        role: 'Senior / Staff Full-Stack Software Engineer',
+        duration: '2021 – Present (3.5 yrs)',
+        description: 'Led architecture of real-time collaboration platform serving 2M MAU. Scaled Node.js microservices handling 45k req/sec with PostgreSQL read replicas and Redis caching.',
+      },
+      {
+        company: 'Nexus Software Inc.',
+        role: 'Senior Frontend Developer',
+        duration: '2018 – 2021 (3 yrs)',
+        description: 'Engineered responsive design system in React/TypeScript. Reduced bundle size by 40% and improved Core Web Vitals.',
+      },
+    ],
+    education: [
+      {
+        degree: 'B.S. Computer Science',
+        institution: 'UC Berkeley',
+        year: '2018',
+      },
+    ],
+    summary: 'Full-stack software engineer with 6+ years designing web systems using React, Node.js, and cloud architectures.',
+    ocrUsed: false,
+    rawText: 'Alexander C. Chen\nal.chen.eng@gmail.com\nStaff Full-Stack Software Engineer with 6+ years experience in React, TypeScript, Node.js...',
+  },
 ];

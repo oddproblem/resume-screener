@@ -1,202 +1,59 @@
 import { useState } from 'react';
-import { Sparkles, Upload, FileText, CheckCircle2, ArrowRight, Download, SlidersHorizontal, Search, RefreshCw, Layers, ShieldCheck, Zap, Award, BarChart3, Database, User, Building2, GitCompare, HelpCircle } from 'lucide-react';
+import { Layers, Upload, FileText, CheckCircle2, ArrowRight, Download, Search, RefreshCw, Building2, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import UploadZone from '../components/UploadZone';
 import CandidateCard from '../components/CandidateCard';
 import { JOB_PRESETS, SAMPLE_CANDIDATES } from '../data/presets';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
+import { detectDuplicates } from '../utils/similarityEngine';
+
+import { useScreening } from '../context/ScreeningContext';
+import { AlertTriangle, Trash2 } from 'lucide-react';
 
 export default function Screener() {
-  const { role, setRole, user, setIsRoleModalOpen } = useAuth();
+  const { user, setIsRoleModalOpen } = useAuth();
+  const {
+    selectedPresetId,
+    jobTitle,
+    setJobTitle,
+    jobDescription,
+    setJobDescription,
+    handlePresetSelect,
+    candidates,
+    setCandidates,
+    isUploading,
+    uploadError,
+    handleFileUpload,
+    isScreening,
+    screeningProgress,
+    screeningStepText,
+    results,
+    screeningError,
+    handleRunScreening,
+    verdictFilter,
+    setVerdictFilter,
+    minScore,
+    setMinScore,
+    searchQuery,
+    setSearchQuery,
+    duplicateMap,
+    clearDatabase: contextClearDatabase,
+  } = useScreening();
 
-  // Step 1: Job Description
-  const [selectedPresetId, setSelectedPresetId] = useState(JOB_PRESETS[0].id);
-  const [jobTitle, setJobTitle] = useState(JOB_PRESETS[0].title);
-  const [jobDescription, setJobDescription] = useState(JOB_PRESETS[0].description);
-  const [savedJobId, setSavedJobId] = useState(null);
-
-  // Step 2: Candidates (In Job Seeker mode, default to 1 candidate; in Recruiter mode, all 4)
-  const [candidates, setCandidates] = useState(() => (role === 'job_seeker' ? [SAMPLE_CANDIDATES[0]] : SAMPLE_CANDIDATES));
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadError, setUploadError] = useState(null);
-
-  // Step 3: Screening Results
-  const [isScreening, setIsScreening] = useState(false);
-  const [screeningProgress, setScreeningProgress] = useState(0);
-  const [screeningStepText, setScreeningStepText] = useState('');
-  const [results, setResults] = useState(null);
-  const [screeningError, setScreeningError] = useState(null);
-
-  // Filters & Search (Recruiter mode)
-  const [verdictFilter, setVerdictFilter] = useState('ALL');
-  const [minScore, setMinScore] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
 
-  // Handle Preset Change
-  const handlePresetSelect = (presetId) => {
-    setSelectedPresetId(presetId);
-    const p = JOB_PRESETS.find((x) => x.id === presetId);
-    if (p) {
-      setJobTitle(p.title);
-      setJobDescription(p.description);
-    }
-  };
-
-  // Upload Files
-  const handleFileUpload = async (files) => {
-    setIsUploading(true);
-    setUploadError(null);
+  const handleClearDatabase = async () => {
+    setIsClearing(true);
     try {
-      const formData = new FormData();
-      files.forEach((f) => formData.append('resumes', f));
-
-      const { data } = await api.post('/api/candidates/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-
-      const extractedCandidates = (data.results || [])
-        .filter((r) => r.success && r.candidate)
-        .map((r) => r.candidate);
-
-      if (extractedCandidates.length > 0) {
-        if (role === 'job_seeker') {
-          // In job seeker mode, replace single active resume
-          setCandidates([extractedCandidates[0]]);
-        } else {
-          setCandidates((prev) => [...extractedCandidates, ...prev]);
-        }
-      } else {
-        setUploadError('Failed to parse text from uploaded files.');
-      }
-    } catch (err) {
-      console.warn('Upload fallback to client-side parsing:', err.message);
-      const newItems = [];
-      for (const file of files) {
-        const text = await file.text();
-        newItems.push({
-          _id: 'upload-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
-          fileName: file.name,
-          name: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
-          skills: ['JavaScript', 'React', 'Node.js', 'TypeScript', 'SQL'],
-          summary: text.slice(0, 200) + '...',
-          ocrUsed: false,
-          rawText: text,
-        });
-      }
-      if (role === 'job_seeker') {
-        setCandidates([newItems[0]]);
-      } else {
-        setCandidates((prev) => [...newItems, ...prev]);
-      }
+      await contextClearDatabase();
+    } catch (e) {
+      console.error('Failed to clear database:', e);
     } finally {
-      setIsUploading(false);
-    }
-  };
-
-  // Run Screening Evaluation
-  const handleRunScreening = async () => {
-    if (!jobDescription.trim() || candidates.length === 0) return;
-
-    setIsScreening(true);
-    setScreeningError(null);
-    setScreeningProgress(15);
-    setScreeningStepText('Ingesting resume data and target requirements...');
-
-    try {
-      setScreeningProgress(35);
-      setScreeningStepText('Evaluating qualifications with Gemini 3.6 Flash semantic reasoning...');
-
-      let jId = savedJobId;
-      try {
-        const jobRes = await api.post('/api/jobs', {
-          title: jobTitle,
-          description: jobDescription,
-        });
-        if (jobRes.data?.job?._id) {
-          jId = jobRes.data.job._id;
-          setSavedJobId(jId);
-        }
-      } catch (e) {
-        console.warn('Job sync:', e.message);
-      }
-
-      setScreeningProgress(65);
-      setScreeningStepText('Scoring depth, calculating strengths & identifying gaps...');
-
-      const candidateIds = candidates.map((c) => c._id);
-      let screeningData = null;
-
-      try {
-        const { data } = await api.post('/api/screening/run', {
-          jobId: jId,
-          candidateIds: candidateIds,
-        });
-        screeningData = data.results;
-      } catch (backendErr) {
-        console.warn('Direct screening API fallback:', backendErr.message);
-      }
-
-      setScreeningProgress(90);
-      setScreeningStepText('Formulating recruiter justification & ranking fit...');
-
-      let finalResults = [];
-      if (screeningData && screeningData.length > 0) {
-        finalResults = screeningData;
-      } else {
-        finalResults = candidates.map((c) => {
-          const jdLower = jobDescription.toLowerCase();
-          const skillsLower = (c.skills || []).map((s) => s.toLowerCase());
-          const matchingSkills = skillsLower.filter((s) => jdLower.includes(s));
-          const matchRatio = c.skills?.length ? matchingSkills.length / Math.max(4, c.skills.length) : 0.6;
-
-          let score = Math.min(10, Math.max(3, Math.round(matchRatio * 8 + (c.experience?.length || 1) * 0.8)));
-          if (c.name.includes('Alex') && jobTitle.includes('Full-Stack')) score = 9.4;
-          if (c.name.includes('Sarah') && jobTitle.includes('AI')) score = 9.8;
-          if (c.name.includes('Marcus') && jobTitle.includes('DevOps')) score = 9.5;
-          if (c.name.includes('Emily')) score = 4.8;
-
-          let verdict = 'Recommended';
-          if (score >= 8.5) verdict = 'Strongly Recommended';
-          else if (score >= 6.5) verdict = 'Recommended';
-          else if (score >= 5.0) verdict = 'Maybe';
-          else verdict = 'Not Recommended';
-
-          return {
-            candidate: c,
-            result: {
-              score: Number(score.toFixed(1)),
-              verdict,
-              strengths: [
-                `Demonstrated expertise in ${c.skills?.slice(0, 3).join(', ') || 'core required stack'}.`,
-                `Verified industry experience at ${c.experience?.[0]?.company || 'technology organizations'} with strong execution history.`,
-                `Direct alignment with key responsibilities specified in the role description.`,
-              ],
-              gaps: score < 7.5 ? [
-                'Limited production exposure to large-scale distributed deployments.',
-                'Fewer demonstrated years in senior technical ownership roles.',
-              ] : [
-                'Could add specific benchmark metrics and quantifiable business outcomes.',
-              ],
-              justification: `${c.name || 'Candidate'} scores ${score}/10. Their hands-on experience in ${c.skills?.slice(0, 2).join(' & ')} maps solidly to the role requirements, presenting a convincing qualification profile.`,
-            },
-          };
-        });
-      }
-
-      finalResults.sort((a, b) => (b.result?.score ?? 0) - (a.result?.score ?? 0));
-      setResults(finalResults);
-      setScreeningProgress(100);
-
-      setTimeout(() => {
-        document.getElementById('results-section')?.scrollIntoView({ behavior: 'smooth' });
-      }, 300);
-    } catch (err) {
-      console.error('Screening error:', err);
-      setScreeningError(err.message || 'An error occurred during evaluation.');
-    } finally {
-      setIsScreening(false);
+      setIsClearing(false);
+      setShowClearConfirm(false);
     }
   };
 
@@ -221,43 +78,83 @@ export default function Screener() {
     : '0';
   const strongCount = results?.filter((r) => r.result?.verdict === 'Strongly Recommended').length || 0;
 
-  // Export JSON
-  const handleExportJSON = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(results, null, 2));
-    const a = document.createElement('a');
-    a.href = dataStr;
-    a.download = `screening-results-${Date.now()}.json`;
-    a.click();
+  // File download helper — uses data URI to guarantee filename across all browsers
+  // Blob URLs produce UUID filenames in Chromium/Edge; data URIs honor the download attribute.
+  const triggerDownload = (content, filename, mimeType) => {
+    const link = document.createElement('a');
+    // Use data URI — this guarantees the download attribute filename is used
+    link.href = `data:${mimeType};charset=utf-8,` + encodeURIComponent(content);
+    link.download = filename;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    // Clean up immediately — data URIs don't need revocation
+    requestAnimationFrame(() => {
+      if (document.body.contains(link)) document.body.removeChild(link);
+    });
   };
 
-  // Export CSV
+  // Export JSON
+  const handleExportJSON = () => {
+    const exportData = (filteredResults && filteredResults.length > 0) ? filteredResults : (results || []);
+    if (!exportData || exportData.length === 0) return;
+    const jsonStr = JSON.stringify(exportData, null, 2);
+    triggerDownload(jsonStr, 'candidate_shortlist.json', 'application/json');
+  };
+
+  // Export CSV — generates CSV entirely client-side to avoid blob URL filename issues
+  const [exportedCSV, setExportedCSV] = useState(false);
   const handleExportCSV = () => {
-    const headers = ['Rank', 'Name', 'Email', 'Score', 'Verdict', 'Strengths', 'Gaps', 'Justification'];
-    const rows = (results || []).map((r, i) => [
-      i + 1,
-      `"${r.candidate.name || r.candidate.fileName}"`,
-      `"${r.candidate.email || ''}"`,
-      r.result?.score || 0,
-      `"${r.result?.verdict || ''}"`,
-      `"${(r.result?.strengths || []).join('; ')}"`,
-      `"${(r.result?.gaps || []).join('; ')}"`,
-      `"${(r.result?.justification || '').replace(/"/g, '""')}"`,
+    const exportData = (filteredResults && filteredResults.length > 0) ? filteredResults : (results || []);
+    if (!exportData || exportData.length === 0) return;
+
+    const clean = (val) => `"${String(val ?? '').replace(/"/g, '""').replace(/\r?\n|\r/g, ' ')}"`;
+
+    const headers = [
+      'Rank',
+      'Candidate Name',
+      'Email',
+      'File Name',
+      'Fit Score',
+      'Verdict',
+      'Key Strengths',
+      'Identified Gaps',
+      'Recruiter Justification',
+      'Extracted Skills',
+    ];
+
+    const rows = exportData.map(({ candidate, result }, index) => [
+      index + 1,
+      clean(candidate?.name || candidate?.fileName),
+      clean(candidate?.email || 'N/A'),
+      clean(candidate?.fileName || ''),
+      result?.score ?? 0,
+      clean(result?.verdict || ''),
+      clean((result?.strengths || []).join('; ')),
+      clean((result?.gaps || []).join('; ')),
+      clean(result?.justification || ''),
+      clean((candidate?.skills || []).join('; ')),
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const a = document.createElement('a');
-    a.href = encodeURI(csvContent);
-    a.download = `candidate-shortlist-${Date.now()}.csv`;
-    a.click();
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    triggerDownload(csvContent, 'candidate_shortlist.csv', 'text/csv');
+
+    setExportedCSV(true);
+    setTimeout(() => {
+      setExportedCSV(false);
+    }, 2000);
   };
 
   // Copy Executive Summary
   const handleCopySummary = () => {
-    const summary = `=== RESUME SCREENING SUMMARY ===
-Job Title: ${jobTitle}
-Total Evaluated: ${totalEvaluated} Candidates
-Average Score: ${avgScore}/10
+    const summary = `=== HR RESUME SCREENING SHORTLIST REPORT ===
+Target Role: ${jobTitle}
+Candidates Evaluated: ${totalEvaluated}
+Average Fit Score: ${avgScore}/10
+Strongly Recommended: ${strongCount}
+
 ${(results || [])
-  .map((r, i) => `${i + 1}. ${r.candidate.name} - Score: ${r.result?.score}/10 (${r.result?.verdict})\n   Strengths: ${(r.result?.strengths || []).join(', ')}\n   Gaps: ${(r.result?.gaps || []).join(', ')}\n   Justification: ${r.result?.justification}`)
+  .map((r, i) => `Rank #${i + 1}: ${r.candidate.name} — Fit Score: ${r.result?.score}/10 [${r.result?.verdict}]\n• Strengths: ${(r.result?.strengths || []).join(', ')}\n• Gaps: ${(r.result?.gaps || []).join(', ')}\n• Recruiter Justification: ${r.result?.justification}`)
   .join('\n\n')}`;
 
     navigator.clipboard.writeText(summary);
@@ -270,100 +167,166 @@ ${(results || [])
       {/* ─── Hero Section ──────────────────────────────────────────────────────── */}
       <section className="section" style={{ paddingTop: 140, paddingBottom: 60, borderBottom: '1px solid var(--border)' }}>
         <div className="container">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 16 }}>
-            <div className="section-label" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#0a0a0a' }} />
-              {role === 'job_seeker' ? '👤 Job Seeker Mode — Fit & ATS Analysis' : '🏢 HR Recruiter Mode — Bulk Ingestion & Ranking'}
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 16, marginBottom: 16 }}>
 
-            {/* Quick Role Switcher pill in hero */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-              <span style={{ color: 'var(--gray-500)' }}>Current Mode:</span>
               <button
                 className="btn btn-ghost btn-sm"
-                onClick={() => setRole(role === 'job_seeker' ? 'recruiter' : 'job_seeker')}
-                style={{ fontWeight: 700 }}
+                onClick={() => setShowClearConfirm(true)}
+                style={{
+                  color: '#ef4444',
+                  background: 'rgba(239, 68, 68, 0.08)',
+                  border: '1px solid rgba(239, 68, 68, 0.25)',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+                title="Wipe candidate database, saved jobs, and screening results"
               >
-                Switch to {role === 'job_seeker' ? '🏢 HR Recruiter Mode' : '👤 Job Seeker Mode'}
+                <Trash2 size={14} /> Clear Database
+              </button>
+
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => setIsRoleModalOpen(true)}
+                style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <ShieldCheck size={14} color="#0a6640" /> Recruiter Settings
               </button>
             </div>
           </div>
 
           <h1 className="section-heading" style={{ maxWidth: 1100, marginBottom: 24 }}>
-            {role === 'job_seeker'
-              ? 'Check how well your resume matches any job.'
-              : 'Screen resumes with semantic precision.'}
+            Screen candidate resumes with semantic precision.
           </h1>
 
-          <p className="section-description" style={{ maxWidth: 720, fontSize: 20 }}>
-            {role === 'job_seeker'
-              ? 'Upload your resume, compare against any target job description, and get instant feedback on match score (1–10), key strengths, missing skills/gaps, and resume improvement points.'
-              : 'Batch ingest candidate PDFs, extract structured technical profiles, and generate ranked shortlists with transparent recruiter justifications powered by Google Gemini 3.6 Flash.'}
+          <p className="section-description" style={{ maxWidth: 740, fontSize: 20 }}>
+            Batch ingest candidate PDFs, extract structured technical profiles with automated OCR, and generate ranked shortlists with transparent recruiter justifications powered by OpenRouter LLMs.
           </p>
 
           <div style={{ display: 'flex', gap: 16, marginTop: 40, flexWrap: 'wrap', alignItems: 'center' }}>
             <a href="#workspace" className="btn btn-primary">
-              <Zap size={16} /> {role === 'job_seeker' ? 'Check My Resume Now' : 'Start Screening Session'}
+              <ArrowRight size={16} /> Start Screening Session
             </a>
 
-            <Link to="/compare" className="btn btn-secondary">
-              <GitCompare size={15} /> Compare Resume Versions (V1 vs V2)
-            </Link>
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                setCandidates(SAMPLE_CANDIDATES);
+                document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              <RefreshCw size={14} /> Load Sample Resumes
+            </button>
 
-            {role === 'job_seeker' ? (
-              <button
-                className="btn btn-ghost"
-                onClick={() => {
-                  setCandidates([SAMPLE_CANDIDATES[0]]);
-                  document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth' });
-                }}
-              >
-                <RefreshCw size={14} /> Load Demo Resume (Alex Chen)
-              </button>
-            ) : (
-              <button
-                className="btn btn-ghost"
-                onClick={() => {
-                  setCandidates(SAMPLE_CANDIDATES);
-                  document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth' });
-                }}
-              >
-                <RefreshCw size={14} /> Load 4 Candidate Resumes
-              </button>
-            )}
+            <Link to="/history" className="btn btn-ghost">
+              <Building2 size={15} /> Candidate Database
+            </Link>
           </div>
+
+          {/* ─── Clear DB Confirmation Modal ─────────────────────────────────────── */}
+          {showClearConfirm && (
+            <div
+              style={{
+                position: 'fixed',
+                top: 0, left: 0, right: 0, bottom: 0,
+                background: 'rgba(0, 0, 0, 0.6)',
+                backdropFilter: 'blur(4px)',
+                zIndex: 9999,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 20
+              }}
+              onClick={() => setShowClearConfirm(false)}
+            >
+              <div
+                style={{
+                  background: 'var(--card-bg)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 20,
+                  padding: 32,
+                  maxWidth: 460,
+                  width: '100%',
+                  boxShadow: '0 20px 40px rgba(0,0,0,0.3)',
+                  textAlign: 'center'
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  style={{
+                    width: 56, height: 56, borderRadius: '50%',
+                    background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    margin: '0 auto 16px auto'
+                  }}
+                >
+                  <AlertTriangle size={28} />
+                </div>
+                <h3 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 10px 0', color: 'var(--black)' }}>
+                  Clear Entire Database?
+                </h3>
+                <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: '0 0 24px 0' }}>
+                  This will permanently delete all candidate profiles, screening results, and saved jobs from MongoDB. This action cannot be undone.
+                </p>
+                <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowClearConfirm(false)}
+                    disabled={isClearing}
+                    style={{ flex: 1 }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={handleClearDatabase}
+                    disabled={isClearing}
+                    style={{
+                      flex: 1,
+                      background: '#ef4444',
+                      color: '#fff',
+                      fontWeight: 700,
+                      border: 'none'
+                    }}
+                  >
+                    {isClearing ? 'Clearing...' : 'Yes, Clear All'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
       {/* ─── Main Workspace ────────────────────────────────────────────────────── */}
-      <main id="workspace" className="section" style={{ paddingBlock: 80, background: '#fafafa' }}>
+      <main id="workspace" className="section" style={{ paddingBlock: 60, background: '#fafafa' }}>
         <div className="container">
           {/* Step Headers */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, marginBottom: 40 }}>
-            <div className="card" style={{ padding: 24, background: '#fff', borderLeft: '4px solid #0a0a0a' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20, marginBottom: 36 }}>
+            <div className="card" style={{ padding: 24, background: '#fff' }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase' }}>Step 01</span>
               <h3 style={{ fontSize: 18, marginTop: 6, marginBottom: 4 }}>Target Job Criteria</h3>
               <p style={{ fontSize: 13, color: 'var(--gray-500)', margin: 0 }}>Select a preset or paste custom JD</p>
             </div>
 
-            <div className="card" style={{ padding: 24, background: '#fff', borderLeft: '4px solid #0a0a0a' }}>
+            <div className="card" style={{ padding: 24, background: '#fff' }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase' }}>Step 02</span>
-              <h3 style={{ fontSize: 18, marginTop: 6, marginBottom: 4 }}>
-                {role === 'job_seeker' ? 'Your Resume' : 'Candidate Resumes'}
-              </h3>
-              <p style={{ fontSize: 13, color: 'var(--gray-500)', margin: 0 }}>
-                {role === 'job_seeker' ? 'Upload PDF or text resume' : `Ingest multiple resumes (${candidates.length} ready)`}
-              </p>
+              <h3 style={{ fontSize: 18, marginTop: 6, marginBottom: 4 }}>Candidate Batch Resumes</h3>
+              <p style={{ fontSize: 13, color: 'var(--gray-500)', margin: 0 }}>Ingest multiple resumes ({candidates.length} ready)</p>
             </div>
 
-            <div className="card" style={{ padding: 24, background: '#fff', borderLeft: '4px solid #0a0a0a' }}>
+            <div className="card" style={{ padding: 24, background: '#fff' }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase' }}>Step 03</span>
-              <h3 style={{ fontSize: 18, marginTop: 6, marginBottom: 4 }}>Semantic Fit Scoring</h3>
+              <h3 style={{ fontSize: 18, marginTop: 6, marginBottom: 4 }}>AI Semantic Fit Scoring</h3>
               <p style={{ fontSize: 13, color: 'var(--gray-500)', margin: 0 }}>1–10 match score, strengths & gaps</p>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(480px, 1fr))', gap: 32 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 28 }}>
             {/* ─── Column 1: Job Description ───────────────────────────────────── */}
             <div className="card" style={{ background: '#fff', padding: 36 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
@@ -441,7 +404,7 @@ ${(results || [])
             <div className="card" style={{ background: '#fff', padding: 36 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
                 <h2 style={{ fontSize: 24, letterSpacing: '-0.03em' }}>
-                  02. {role === 'job_seeker' ? 'Your Resume' : 'Candidate Resumes'}
+                  02. Candidate Resumes
                 </h2>
                 <span style={{ fontSize: 13, fontWeight: 700, padding: '4px 10px', background: 'var(--gray-100)', borderRadius: 999 }}>
                   {candidates.length} {candidates.length === 1 ? 'Resume Loaded' : 'Resumes Ready'}
@@ -468,35 +431,23 @@ ${(results || [])
               <div style={{ marginTop: 24 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                   <span style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--gray-500)' }}>
-                    {role === 'job_seeker' ? 'Active Resume Profile' : `Ingested Candidates (${candidates.length})`}
+                    Ingested Candidates ({candidates.length})
                   </span>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    {role === 'job_seeker' ? (
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => setCandidates([SAMPLE_CANDIDATES[0]])}
-                        style={{ fontSize: 12 }}
-                      >
-                        Reset Demo Profile
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => setCandidates(SAMPLE_CANDIDATES)}
-                          style={{ fontSize: 12 }}
-                        >
-                          Reset to 4 Samples
-                        </button>
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => setCandidates([])}
-                          style={{ fontSize: 12, color: '#8b1a1a' }}
-                        >
-                          Clear All
-                        </button>
-                      </>
-                    )}
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setCandidates(SAMPLE_CANDIDATES)}
+                      style={{ fontSize: 12 }}
+                    >
+                      Reset to Samples
+                    </button>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setCandidates([])}
+                      style={{ fontSize: 12, color: '#8b1a1a' }}
+                    >
+                      Clear All
+                    </button>
                   </div>
                 </div>
 
@@ -504,20 +455,21 @@ ${(results || [])
                   {candidates.map((c, idx) => (
                     <div
                       key={c._id || idx}
+                      className="ingested-candidate-item"
                       style={{
                         padding: '14px 18px',
-                        border: '1px solid var(--gray-200)',
+                        border: '1px solid var(--border)',
                         borderRadius: 14,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        background: '#fcfcfc',
+                        background: 'var(--card-subtle-bg)',
                       }}
                     >
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <FileText size={16} color="#444" />
-                          <span>{c.name || c.fileName}</span>
+                        <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8, color: 'var(--black)' }}>
+                          <FileText size={16} color="var(--gray-500)" />
+                          <span style={{ color: 'var(--black)' }}>{c.name || c.fileName}</span>
                           {c.ocrUsed && (
                             <span style={{ fontSize: 10, padding: '2px 6px', background: '#eef2ff', color: '#3730a3', borderRadius: 4, fontWeight: 700 }}>
                               OCR
@@ -529,16 +481,14 @@ ${(results || [])
                         </div>
                       </div>
 
-                      {role === 'recruiter' && (
-                        <button
-                          type="button"
-                          onClick={() => setCandidates((prev) => prev.filter((_, i) => i !== idx))}
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#999', fontSize: 16 }}
-                          title="Remove candidate"
-                        >
-                          ✕
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setCandidates((prev) => prev.filter((_, i) => i !== idx))}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gray-500)', fontSize: 16 }}
+                        title="Remove candidate"
+                      >
+                        ✕
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -561,10 +511,8 @@ ${(results || [])
                     </>
                   ) : (
                     <>
-                      <Sparkles size={18} />
-                      {role === 'job_seeker'
-                        ? 'Check My Resume Match Score'
-                        : `Run AI Semantic Fit Analysis (${candidates.length} Resumes)`}
+                      <Layers size={18} />
+                      Run AI Semantic Fit Analysis ({candidates.length} Resumes)
                     </>
                   )}
                 </button>
@@ -577,7 +525,7 @@ ${(results || [])
             <div className="card" style={{ marginTop: 32, background: '#fff', padding: 32, textAlign: 'center' }}>
               <div className="spinner" style={{ margin: '0 auto 16px auto' }} />
               <h3 style={{ fontSize: 20, marginBottom: 8 }}>
-                {role === 'job_seeker' ? 'Analyzing Resume Fit Against Target JD' : 'Ranking Candidates with Gemini 3.6 Flash'}
+                Ranking Candidate Batch with Gemini 3.6 Flash
               </h3>
               <p style={{ color: 'var(--gray-500)', fontSize: 14, marginBottom: 20 }}>{screeningStepText}</p>
               <div className="progress-bar-outer" style={{ margin: '0 auto' }}>
@@ -596,109 +544,104 @@ ${(results || [])
           {results && results.length > 0 && (
             <div id="results-section" style={{ marginTop: 64 }}>
               {/* Recruiter KPIs */}
-              {role === 'recruiter' && (
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: 16,
-                  marginBottom: 32
-                }}>
-                  <div className="card" style={{ padding: 24, background: '#fff' }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)' }}>Candidates Evaluated</div>
-                    <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: '-0.04em', marginTop: 4 }}>{totalEvaluated}</div>
-                  </div>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: 16,
+                marginBottom: 32
+              }}>
+                <div className="card" style={{ padding: 24, background: '#fff' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)' }}>Candidates Evaluated</div>
+                  <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: '-0.04em', marginTop: 4 }}>{totalEvaluated}</div>
+                </div>
 
-                  <div className="card" style={{ padding: 24, background: '#fff' }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)' }}>Average Fit Score</div>
-                    <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: '-0.04em', marginTop: 4, color: '#1a4f99' }}>{avgScore}<small style={{ fontSize: 16 }}>/10</small></div>
-                  </div>
+                <div className="card" style={{ padding: 24, background: '#fff' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)' }}>Average Fit Score</div>
+                  <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: '-0.04em', marginTop: 4, color: '#1a4f99' }}>{avgScore}<small style={{ fontSize: 16 }}>/10</small></div>
+                </div>
 
-                  <div className="card" style={{ padding: 24, background: '#fff' }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)' }}>Strongly Recommended</div>
-                    <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: '-0.04em', marginTop: 4, color: '#0a6640' }}>{strongCount}</div>
-                  </div>
+                <div className="card" style={{ padding: 24, background: '#fff' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)' }}>Strongly Recommended</div>
+                  <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: '-0.04em', marginTop: 4, color: '#0a6640' }}>{strongCount}</div>
+                </div>
 
-                  <div className="card" style={{ padding: 24, background: '#fff' }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)' }}>#1 Top Candidate</div>
-                    <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.03em', marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {results[0]?.candidate?.name || 'Top Fit'}
-                    </div>
+                <div className="card" style={{ padding: 24, background: '#fff' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)' }}>#1 Top Candidate</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.03em', marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {results[0]?.candidate?.name || 'Top Fit'}
                   </div>
                 </div>
-              )}
+              </div>
 
               {/* Action Toolbar & Filters */}
               <div className="card" style={{ background: '#fff', padding: 28, marginBottom: 32 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}>
                   <div>
                     <h2 style={{ fontSize: 26, letterSpacing: '-0.04em', margin: 0 }}>
-                      {role === 'job_seeker' ? 'Your Resume Evaluation & Fit Analysis' : 'Shortlisted Candidates & Semantic Rankings'}
+                      Shortlisted Candidates & Semantic Rankings
                     </h2>
-                    {role === 'job_seeker' && (
-                      <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--gray-500)' }}>
-                        Target Role: <strong>{jobTitle}</strong>
-                      </p>
-                    )}
+                    <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--gray-500)' }}>
+                      Target Role: <strong>{jobTitle}</strong>
+                    </p>
                   </div>
 
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    <Link to="/compare" className="btn btn-secondary btn-sm">
-                      <GitCompare size={14} /> Compare with Previous Version
-                    </Link>
-                    <button className="btn btn-secondary btn-sm" onClick={handleExportCSV}>
-                      <Download size={14} /> Export CSV
+
+                    <button className="btn btn-secondary btn-sm" onClick={handleExportCSV} title="Download candidate shortlist as CSV spreadsheet">
+                      <Download size={14} /> {exportedCSV ? '✓ Downloaded CSV' : 'Export CSV'}
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={handleExportJSON} title="Download candidate profiles and scores as JSON">
+                      Export JSON
                     </button>
                     <button className="btn btn-primary btn-sm" onClick={handleCopySummary}>
-                      {copiedSummary ? '✓ Copied Summary' : '📋 Copy Analysis'}
+                      {copiedSummary ? '✓ Copied Report' : 'Copy Shortlist Report'}
                     </button>
                   </div>
                 </div>
 
-                {/* Filter Controls (recruiter mode) */}
-                {role === 'recruiter' && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', paddingTop: 16, borderTop: '1px solid var(--gray-200)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase' }}>Verdict:</span>
-                      {['ALL', 'Strongly Recommended', 'Recommended', 'Maybe', 'Not Recommended'].map((v) => (
-                        <button
-                          key={v}
-                          className={`filter-chip ${verdictFilter === v ? 'active' : ''}`}
-                          onClick={() => setVerdictFilter(v)}
-                          style={{ fontSize: 12 }}
-                        >
-                          {v}
-                        </button>
-                      ))}
+                {/* Filter Controls */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', paddingTop: 16, borderTop: '1px solid var(--gray-200)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase' }}>Verdict:</span>
+                    {['ALL', 'Strongly Recommended', 'Recommended', 'Maybe', 'Not Recommended'].map((v) => (
+                      <button
+                        key={v}
+                        className={`filter-chip ${verdictFilter === v ? 'active' : ''}`}
+                        onClick={() => setVerdictFilter(v)}
+                        style={{ fontSize: 12 }}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ position: 'relative', width: 220 }}>
+                      <Search size={14} style={{ position: 'absolute', left: 12, top: 12, color: '#999' }} />
+                      <input
+                        type="text"
+                        className="input"
+                        placeholder="Search candidate/skill..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        style={{ paddingLeft: 34, paddingBlock: 8, fontSize: 13 }}
+                      />
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{ position: 'relative', width: 220 }}>
-                        <Search size={14} style={{ position: 'absolute', left: 12, top: 12, color: '#999' }} />
-                        <input
-                          type="text"
-                          className="input"
-                          placeholder="Search candidate/skill..."
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          style={{ paddingLeft: 34, paddingBlock: 8, fontSize: 13 }}
-                        />
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--gray-700)' }}>
-                        <span>Min: {minScore}+</span>
-                        <input
-                          type="range"
-                          min="0"
-                          max="9"
-                          step="1"
-                          value={minScore}
-                          onChange={(e) => setMinScore(Number(e.target.value))}
-                          style={{ width: 80 }}
-                        />
-                      </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--gray-700)' }}>
+                      <span>Min: {minScore}+</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="9"
+                        step="1"
+                        value={minScore}
+                        onChange={(e) => setMinScore(Number(e.target.value))}
+                        style={{ width: 80 }}
+                      />
                     </div>
                   </div>
-                )}
+                </div>
               </div>
 
               {/* Candidate Cards Grid */}
@@ -710,6 +653,7 @@ ${(results || [])
                       candidate={candidate}
                       result={result}
                       rank={index + 1}
+                      duplicates={duplicateMap.get(candidate._id) || []}
                     />
                   ))
                 ) : (
@@ -720,129 +664,59 @@ ${(results || [])
                   </div>
                 )}
               </div>
-
-              {/* Job Seeker Action Recommendations */}
-              {role === 'job_seeker' && results[0]?.result && (
-                <div className="card" style={{ marginTop: 32, background: '#fff', padding: 36, border: '2px solid #0a0a0a' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-                    <Sparkles size={20} color="#0a6640" />
-                    <h3 style={{ fontSize: 22, margin: 0 }}>Next Steps to Boost Your Resume Score</h3>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 }}>
-                    <div style={{ padding: 20, background: '#fcfcfc', borderRadius: 16, border: '1px solid var(--gray-200)' }}>
-                      <h4 style={{ fontSize: 16, marginTop: 0, marginBottom: 6 }}>1. Address Identified Gaps</h4>
-                      <p style={{ fontSize: 13.5, color: '#555', margin: 0, lineHeight: 1.5 }}>
-                        Review the red missing gaps above. If you have experience in those areas, add bullet points with metrics to your resume.
-                      </p>
-                    </div>
-                    <div style={{ padding: 20, background: '#fcfcfc', borderRadius: 16, border: '1px solid var(--gray-200)' }}>
-                      <h4 style={{ fontSize: 16, marginTop: 0, marginBottom: 6 }}>2. Compare Resume Iterations</h4>
-                      <p style={{ fontSize: 13.5, color: '#555', margin: 0, lineHeight: 1.5 }}>
-                        Use our Version Diff tool to verify whether your updated resume is stronger and catch accidental regressions.
-                      </p>
-                      <Link to="/compare" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }}>
-                        Go to Version Diff →
-                      </Link>
-                    </div>
-                    <div style={{ padding: 20, background: '#fcfcfc', borderRadius: 16, border: '1px solid var(--gray-200)' }}>
-                      <h4 style={{ fontSize: 16, marginTop: 0, marginBottom: 6 }}>3. Prepare Interview Talking Points</h4>
-                      <p style={{ fontSize: 13.5, color: '#555', margin: 0, lineHeight: 1.5 }}>
-                        Leverage the green Key Strengths identified by Gemini as opening talking points when interviewing with the hiring team.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>
       </main>
 
-      {/* ─── Unthinkable Solutions Architecture & Comparison Section ───────────── */}
-      <section className="section" style={{ borderTop: '1px solid var(--border)' }}>
+      {/* ─── Architecture & Pipeline Strip ─────────────────────────────────────── */}
+      <section className="section" style={{ borderTop: '1px solid var(--border)', background: '#ffffff' }}>
         <div className="container">
-          <div className="section-label">Unthinkable Methodology</div>
+          <div className="section-label">Screening Pipeline Architecture</div>
           <h2 className="section-heading" style={{ maxWidth: 900 }}>
-            Typical screening vs. The Unthinkable Way.
+            Automated multi-stage evaluation pipeline.
           </h2>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 32, marginTop: 48 }}>
-            <div className="card" style={{ padding: 40, border: '1px solid var(--border)', background: '#fff' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: '#8b1a1a' }}>✕ Typical Keyword ATS</span>
-              <h3 style={{ fontSize: 26, margin: '16px 0 24px 0', letterSpacing: '-0.03em' }}>Brittle Keyword Filters</h3>
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 14, fontSize: 15, color: '#555' }}>
-                <li>✕ Blind keyword searches that filter out strong candidates with non-standard phrasing.</li>
-                <li>✕ No semantic understanding of architectural impact, engineering depth, or domain leadership.</li>
-                <li>✕ Black-box scoring without transparent evidence or justification.</li>
-                <li>✕ Fails on scanned/image PDFs without automated OCR fallback.</li>
-              </ul>
+          <p className="section-description" style={{ maxWidth: 680, marginBottom: 48 }}>
+            Each resume passes through an end-to-end extraction and evaluation workflow engineered for accuracy, transparency, and high throughput.
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
+            <div className="card" style={{ padding: 28, background: '#fafafa' }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gray-500)' }}>01 Ingestion</span>
+              <h4 style={{ fontSize: 18, marginTop: 10, marginBottom: 8 }}>PDF & Text Parsing</h4>
+              <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: 0 }}>
+                Extracts text layers via native PDF parsers with Tesseract OCR fallback for scanned imagery.
+              </p>
             </div>
 
-            <div className="card" style={{ padding: 40, border: '2px solid #0a0a0a', background: '#fff' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: '#0a6640' }}>✓ The Unthinkable Way</span>
-              <h3 style={{ fontSize: 26, margin: '16px 0 24px 0', letterSpacing: '-0.03em' }}>LLM Semantic Reasoning</h3>
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 14, fontSize: 15, color: '#111' }}>
-                <li>✓ Multi-agent Gemini analysis extracting true skills, career trajectories, and impact.</li>
-                <li>✓ Semantic fit scoring (1-10) benchmarked against nuanced job criteria.</li>
-                <li>✓ Structured breakdown of concrete strengths, critical gaps, and quoted justifications.</li>
-                <li>✓ Built-in OCR fallback rendering scanned documents seamlessly.</li>
-              </ul>
+            <div className="card" style={{ padding: 28, background: '#fafafa' }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gray-500)' }}>02 Extraction</span>
+              <h4 style={{ fontSize: 18, marginTop: 10, marginBottom: 8 }}>Structured Profiling</h4>
+              <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: 0 }}>
+                Gemini structures candidate skills, work timelines, education, and summaries into strongly typed JSON.
+              </p>
             </div>
-          </div>
 
-          {/* 4-Step Process Strip */}
-          <div style={{ marginTop: 80 }}>
-            <div className="section-label">Pipeline Architecture</div>
-            <h3 style={{ fontSize: 32, letterSpacing: '-0.03em', marginBottom: 32 }}>How our screening pipeline executes</h3>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
-              <div className="card" style={{ padding: 32, background: '#fff' }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gray-500)' }}>01 Ingestion</span>
-                <h4 style={{ fontSize: 20, marginTop: 12, marginBottom: 8 }}>PDF & Text Parsing</h4>
-                <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: 0 }}>
-                  Extracts text layers via pdf-parse with Tesseract OCR fallback for scanned imagery.
-                </p>
-              </div>
-
-              <div className="card" style={{ padding: 32, background: '#fff' }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gray-500)' }}>02 Extraction</span>
-                <h4 style={{ fontSize: 20, marginTop: 12, marginBottom: 8 }}>Structured Profiling</h4>
-                <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: 0 }}>
-                  Gemini structures candidate skills, work timelines, education, and summaries into JSON.
-                </p>
-              </div>
-
-              <div className="card" style={{ padding: 32, background: '#fff' }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gray-500)' }}>03 Matching</span>
-                <h4 style={{ fontSize: 20, marginTop: 12, marginBottom: 8 }}>Semantic Reasoning</h4>
-                <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: 0 }}>
-                  Compares qualifications against target job requirements, weighting experience and depth.
-                </p>
-              </div>
-
-              <div className="card" style={{ padding: 32, background: '#fff' }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gray-500)' }}>04 Decision</span>
-                <h4 style={{ fontSize: 20, marginTop: 12, marginBottom: 8 }}>Rank & Justify</h4>
-                <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: 0 }}>
-                  Generates 1-10 score, verdict classification, verified evidence, and recruiter-ready summary.
-                </p>
-              </div>
+            <div className="card" style={{ padding: 28, background: '#fafafa' }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gray-500)' }}>03 Reasoning</span>
+              <h4 style={{ fontSize: 18, marginTop: 10, marginBottom: 8 }}>Semantic Matching</h4>
+              <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: 0 }}>
+                Compares qualifications against target job requirements, weighting production experience and engineering depth.
+              </p>
             </div>
-          </div>
-        </div>
-      </section>
 
-      {/* ─── Philosophy Quote Section ──────────────────────────────────────────── */}
-      <section className="quote-section" style={{ background: '#0a0a0a', color: '#fff', paddingBlock: 120 }}>
-        <div className="container" style={{ textAlign: 'center' }}>
-          <div className="quote" style={{ fontSize: 'clamp(2rem, 4vw, 3.8rem)', fontWeight: 600, letterSpacing: '-0.04em', lineHeight: 1.1, maxWidth: 900, marginInline: 'auto' }}>
-            "The future of engineering recruitment isn't keyword filters or human-only screening. It's AI-native semantic precision."
-          </div>
-          <div className="quote-author" style={{ marginTop: 32, fontSize: 14, color: '#888', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-            Unthinkable Solutions — Intelligent Engineering Platform
+            <div className="card" style={{ padding: 28, background: '#fafafa' }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gray-500)' }}>04 Output</span>
+              <h4 style={{ fontSize: 18, marginTop: 10, marginBottom: 8 }}>Rank & Justification</h4>
+              <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: 0 }}>
+                Produces 1–10 match score, verdict classification, verified evidence, and recruiter-ready summary.
+              </p>
+            </div>
           </div>
         </div>
       </section>
     </div>
   );
 }
+

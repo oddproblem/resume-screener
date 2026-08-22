@@ -8,13 +8,14 @@
     "dev": "node --watch index.js"
   },
   "dependencies": {
-    "@google/genai": "^0.7.0",
     "@napi-rs/canvas": "^0.1.65",
     "connect-mongo": "^5.1.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "express-rate-limit": "^8.6.2",
     "express-session": "^1.18.0",
+    "helmet": "^8.3.0",
     "mongoose": "^8.4.0",
     "multer": "^1.4.5-lts.1",
     "node-cron": "^3.0.3",

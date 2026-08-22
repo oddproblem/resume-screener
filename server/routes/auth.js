@@ -5,28 +5,29 @@ const router = express.Router();
 
 /**
  * POST /auth/signup
- * Create an account with chosen role (job_seeker or recruiter)
+ * Create an HR Recruiter account
  */
 router.post('/signup', async (req, res) => {
   try {
-    const { name, email, role } = req.body;
+    const { name, email, company } = req.body;
     if (!email || !name) {
       return res.status(400).json({ error: 'Name and email are required' });
     }
 
-    const assignedRole = role === 'recruiter' ? 'recruiter' : 'job_seeker';
     let user = await User.findOne({ email: email.toLowerCase().trim() });
 
     if (!user) {
       user = await User.create({
         email: email.toLowerCase().trim(),
         name: name.trim(),
-        role: assignedRole,
+        role: 'recruiter',
+        company: company || 'Enterprise HR',
         isTest: false,
       });
     } else {
       user.name = name.trim();
-      user.role = assignedRole;
+      user.role = 'recruiter';
+      if (company) user.company = company;
       await user.save();
     }
 
@@ -35,7 +36,8 @@ router.post('/signup', async (req, res) => {
       name: user.name,
       email: user.email,
       avatar: user.avatar,
-      role: user.role,
+      role: 'recruiter',
+      company: user.company,
       isTest: user.isTest,
     };
 
@@ -52,13 +54,12 @@ router.post('/signup', async (req, res) => {
 
 /**
  * GET /auth/test-login
- * One-click demo login with role support (?role=recruiter or ?role=job_seeker)
+ * One-click demo login for HR Recruiter Lead
  */
 router.get('/test-login', async (req, res) => {
   try {
-    const roleParam = req.query.role === 'recruiter' ? 'recruiter' : 'job_seeker';
-    const email = roleParam === 'recruiter' ? 'recruiter.demo@resumescreener.dev' : 'seeker.demo@resumescreener.dev';
-    const name = roleParam === 'recruiter' ? 'HR Talent Lead (Demo)' : 'Jordan Smith (Candidate Demo)';
+    const email = 'recruiter.demo@resumescreener.dev';
+    const name = 'HR Talent Lead (Demo)';
 
     let testUser = await User.findOne({ email });
     if (!testUser) {
@@ -66,7 +67,8 @@ router.get('/test-login', async (req, res) => {
         isTest: true,
         email,
         name,
-        role: roleParam,
+        role: 'recruiter',
+        company: 'Unthinkable Solutions',
         avatar: null,
       });
     }
@@ -76,7 +78,8 @@ router.get('/test-login', async (req, res) => {
       name: testUser.name,
       email: testUser.email,
       avatar: testUser.avatar,
-      role: testUser.role,
+      role: 'recruiter',
+      company: testUser.company,
       isTest: true,
     };
 
@@ -88,47 +91,6 @@ router.get('/test-login', async (req, res) => {
   } catch (err) {
     console.error('[auth] test-login error:', err);
     res.status(500).json({ error: 'Test login failed' });
-  }
-});
-
-/**
- * PATCH /auth/role
- * Switch role between job_seeker and recruiter
- */
-router.patch('/role', async (req, res) => {
-  try {
-    const { role } = req.body;
-    if (!['job_seeker', 'recruiter'].includes(role)) {
-      return res.status(400).json({ error: 'Role must be job_seeker or recruiter' });
-    }
-
-    if (req.session?.user) {
-      req.session.user.role = role;
-      if (req.session.user.id) {
-        await User.findByIdAndUpdate(req.session.user.id, { role });
-      }
-      await new Promise((resolve, reject) =>
-        req.session.save((err) => (err ? reject(err) : resolve()))
-      );
-      return res.json({ user: req.session.user });
-    }
-
-    // Guest role session
-    req.session.user = {
-      id: null,
-      name: role === 'recruiter' ? 'Guest Recruiter' : 'Guest Job Seeker',
-      email: null,
-      role: role,
-      isTest: true,
-    };
-    await new Promise((resolve, reject) =>
-      req.session.save((err) => (err ? reject(err) : resolve()))
-    );
-
-    res.json({ user: req.session.user });
-  } catch (err) {
-    console.error('[auth] role switch error:', err);
-    res.status(500).json({ error: 'Failed to switch role' });
   }
 });
 
@@ -151,3 +113,4 @@ router.post('/logout', (req, res) => {
 });
 
 export default router;
+

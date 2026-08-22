@@ -9,11 +9,13 @@ const userSchema = new mongoose.Schema(
     avatar: { type: String, default: null },
     role: {
       type: String,
-      enum: ['job_seeker', 'recruiter'],
-      default: 'job_seeker',
+      enum: ['recruiter'],
+      default: 'recruiter',
     },
+    company: { type: String, default: 'Enterprise HR' },
   },
   { timestamps: true }
 );
 
 export default mongoose.model('User', userSchema);
+

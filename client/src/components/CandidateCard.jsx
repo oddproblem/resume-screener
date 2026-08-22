@@ -1,4 +1,5 @@
-import { CheckCircle2, XCircle, FileText, Sparkles, Building, GraduationCap, Briefcase } from 'lucide-react';
+import { useState } from 'react';
+import { CheckCircle2, XCircle, FileText, Building, GraduationCap, Briefcase, AlertTriangle } from 'lucide-react';
 
 const VERDICT_MAP = {
   'Strongly Recommended': { cls: 'badge-strong', label: 'Strongly Recommended', bg: '#e6f4ed', color: '#0a6640' },
@@ -42,9 +43,11 @@ export function ScoreRing({ score }) {
   );
 }
 
-export default function CandidateCard({ candidate, result, rank }) {
+export default function CandidateCard({ candidate, result, rank, duplicates = [] }) {
   const verdictKey = result?.verdict || 'Maybe';
   const verdict = VERDICT_MAP[verdictKey] || VERDICT_MAP['Maybe'];
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const hasDuplicates = duplicates.length > 0;
 
   return (
     <div
@@ -91,6 +94,36 @@ export default function CandidateCard({ candidate, result, rank }) {
 
         {/* Score ring */}
         {result && <ScoreRing score={result.score} />}
+
+        {/* Duplicate Warning Badge */}
+        {hasDuplicates && (
+          <button
+            onClick={(e) => { e.stopPropagation(); setShowDuplicates(!showDuplicates); }}
+            title={`Potential duplicate detected — ${duplicates.length} similar profile(s)`}
+            style={{
+              position: 'absolute',
+              top: 16,
+              right: 16,
+              background: '#fff3cd',
+              border: '2px solid #ffc107',
+              borderRadius: 12,
+              padding: '6px 12px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              fontWeight: 700,
+              color: '#856404',
+              transition: 'all 0.2s ease',
+              boxShadow: showDuplicates ? '0 0 0 3px rgba(255,193,7,0.3)' : 'none',
+              zIndex: 2,
+            }}
+          >
+            <AlertTriangle size={14} />
+            {duplicates.length} Similar
+          </button>
+        )}
       </div>
 
       {/* Verdict & Summary */}
@@ -107,7 +140,7 @@ export default function CandidateCard({ candidate, result, rank }) {
 
       {/* Candidate Summary */}
       {candidate.summary && (
-        <p style={{ fontSize: 14, color: '#444', lineHeight: 1.5, margin: '14px 0 16px 0' }}>
+        <p className="candidate-summary-text" style={{ fontSize: 14, color: 'var(--black)', opacity: 0.9, lineHeight: 1.6, margin: '14px 0 16px 0' }}>
           {candidate.summary}
         </p>
       )}
@@ -120,7 +153,7 @@ export default function CandidateCard({ candidate, result, rank }) {
           </div>
           <div className="candidate-card-skills" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {candidate.skills.map((s, i) => (
-              <span key={i} className="skill-tag" style={{ background: '#f8f8f8', border: '1px solid #e0e0e0', fontWeight: 500 }}>
+              <span key={i} className="skill-tag" style={{ fontWeight: 500 }}>
                 {s}
               </span>
             ))}
@@ -130,13 +163,13 @@ export default function CandidateCard({ candidate, result, rank }) {
 
       {/* Experience preview if any */}
       {candidate.experience?.length > 0 && (
-        <div style={{ marginTop: 16, padding: '12px 16px', background: '#fafafa', borderRadius: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#555', marginBottom: 6 }}>
+        <div className="candidate-experience-box" style={{ marginTop: 16, padding: '14px 18px', background: 'var(--card-subtle-bg)', border: '1px solid var(--border)', borderRadius: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--gray-500)', marginBottom: 8 }}>
             <Briefcase size={14} /> Relevant Experience
           </div>
           {candidate.experience.slice(0, 2).map((exp, i) => (
-            <div key={i} style={{ fontSize: 13, marginBottom: i < candidate.experience.length - 1 ? 6 : 0 }}>
-              <strong>{exp.role}</strong> {exp.company && <span>@ {exp.company}</span>} <span style={{ color: '#888', fontSize: 12 }}>({exp.duration})</span>
+            <div key={i} style={{ fontSize: 13.5, color: 'var(--black)', marginBottom: i < candidate.experience.length - 1 ? 6 : 0, lineHeight: 1.4 }}>
+              <strong>{exp.role}</strong> {exp.company && <span>@ {exp.company}</span>} <span style={{ color: 'var(--gray-500)', fontSize: 12 }}>({exp.duration})</span>
             </div>
           ))}
         </div>
@@ -146,14 +179,14 @@ export default function CandidateCard({ candidate, result, rank }) {
       {result && (
         <div style={{ marginTop: 20, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
           {/* Strengths */}
-          <div style={{ background: '#f6fbf8', border: '1px solid #d4edd9', borderRadius: 16, padding: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#0a6640', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          <div className="candidate-strengths-box" style={{ borderRadius: 16, padding: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--c-strong)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               <CheckCircle2 size={15} /> Key Strengths ({result.strengths?.length || 0})
             </div>
             <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
               {result.strengths?.map((str, i) => (
-                <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, color: '#1e4620', paddingBottom: 6 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#0a6640', marginTop: 6, flexShrink: 0 }} />
+                <li key={i} className="strength-item" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, paddingBottom: 6 }}>
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--c-strong)', marginTop: 6, flexShrink: 0 }} />
                   <span>{str}</span>
                 </li>
               ))}
@@ -161,20 +194,20 @@ export default function CandidateCard({ candidate, result, rank }) {
           </div>
 
           {/* Gaps */}
-          <div style={{ background: '#fdf7f7', border: '1px solid #f8d7da', borderRadius: 16, padding: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#8b1a1a', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          <div className="candidate-gaps-box" style={{ borderRadius: 16, padding: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--c-no)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               <XCircle size={15} /> Missing / Gaps ({result.gaps?.length || 0})
             </div>
             <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
               {result.gaps?.length > 0 ? (
                 result.gaps.map((gap, i) => (
-                  <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, color: '#58151c', paddingBottom: 6 }}>
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#8b1a1a', marginTop: 6, flexShrink: 0 }} />
+                  <li key={i} className="gap-item" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, paddingBottom: 6 }}>
+                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--c-no)', marginTop: 6, flexShrink: 0 }} />
                     <span>{gap}</span>
                   </li>
                 ))
               ) : (
-                <li style={{ fontSize: 13, color: '#0a6640', fontStyle: 'italic' }}>No significant gaps identified.</li>
+                <li style={{ fontSize: 13, color: 'var(--c-strong)', fontStyle: 'italic' }}>No significant gaps identified.</li>
               )}
             </ul>
           </div>
@@ -183,20 +216,78 @@ export default function CandidateCard({ candidate, result, rank }) {
 
       {/* LLM Justification */}
       {result?.justification && (
-        <div style={{
+        <div className="candidate-justification-box" style={{
           marginTop: 18,
           padding: '16px 20px',
-          background: 'var(--gray-100)',
+          background: 'var(--card-subtle-bg)',
           borderRadius: 'var(--radius-md)',
           fontSize: 13.5,
           lineHeight: 1.6,
-          color: '#222',
-          borderLeft: '3px solid #0a0a0a'
+          color: 'var(--black)',
+          border: '1px solid var(--border)'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#666', marginBottom: 6 }}>
-            <Sparkles size={13} /> Gemini Recruiter Evaluation Justification
+          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)', marginBottom: 6 }}>
+            Gemini Recruiter Evaluation Justification
           </div>
           "{result.justification}"
+        </div>
+      )}
+
+      {/* Duplicate / Similar Profile Detail Panel */}
+      {hasDuplicates && showDuplicates && (
+        <div className="candidate-duplicate-panel" style={{
+          marginTop: 18,
+          padding: '18px 20px',
+          borderRadius: 16,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+            <AlertTriangle size={16} color="#d97706" />
+            <span style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Potential Duplicate Profiles Detected
+            </span>
+          </div>
+
+          <p style={{ fontSize: 13, lineHeight: 1.5, margin: '0 0 14px 0' }}>
+            Deep analysis across skills, experience, education, and profile text found high similarity with the following candidate(s). This may indicate the same person applying from different accounts.
+          </p>
+
+          {duplicates.map((dup, i) => (
+            <div key={dup.matchId || i} className="candidate-duplicate-match-card" style={{
+              padding: '14px 16px',
+              borderRadius: 12,
+              marginBottom: i < duplicates.length - 1 ? 10 : 0,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <span style={{ fontWeight: 700, fontSize: 15 }}>
+                  {dup.matchName}
+                </span>
+                <span style={{
+                  padding: '4px 12px',
+                  background: dup.score >= 0.7 ? '#fecaca' : '#fef3c7',
+                  color: dup.score >= 0.7 ? '#991b1b' : '#92400e',
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}>
+                  {Math.round(dup.score * 100)}% Similar
+                </span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
+                {Object.entries(dup.breakdown || {}).map(([key, val]) => (
+                  <div key={key} style={{ fontSize: 12 }}>
+                    <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{key}:</span>{' '}
+                    <span style={{
+                      fontWeight: 700,
+                      color: val >= 0.6 ? '#dc2626' : val >= 0.3 ? '#d97706' : '#16a34a',
+                    }}>
+                      {Math.round(val * 100)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

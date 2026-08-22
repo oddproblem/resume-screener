@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Job from '../models/Job.js';
 
 const router = express.Router();
@@ -36,6 +37,9 @@ router.get('/', async (req, res) => {
 /** GET /api/jobs/:id */
 router.get('/:id', async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid job ID format' });
+    }
     const job = await Job.findById(req.params.id);
     if (!job) return res.status(404).json({ error: 'Job not found' });
     res.json({ job });
@@ -47,6 +51,9 @@ router.get('/:id', async (req, res) => {
 /** DELETE /api/jobs/:id */
 router.delete('/:id', async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid job ID format' });
+    }
     const job = await Job.findById(req.params.id);
     if (!job) return res.status(404).json({ error: 'Not found' });
     const userId = req.session?.user?.id;

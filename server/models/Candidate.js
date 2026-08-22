@@ -51,5 +51,6 @@ const candidateSchema = new mongoose.Schema(
 
 // Index for quick lookup of a user's versions of a named file
 candidateSchema.index({ userId: 1, fileName: 1, version: -1 });
+candidateSchema.index({ userId: 1, createdAt: -1 });
 
 export default mongoose.model('Candidate', candidateSchema);
