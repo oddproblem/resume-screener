@@ -11,6 +11,13 @@ export default function Navbar() {
   const { isScreening, screeningProgress } = useScreening();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showDemoHint, setShowDemoHint] = useState(() => {
+    try {
+      return !sessionStorage.getItem('demo_hint_dismissed');
+    } catch {
+      return true;
+    }
+  });
 
   const closeMobile = () => setMobileMenuOpen(false);
 
@@ -29,14 +36,10 @@ export default function Navbar() {
         </Link>
 
         {/* Navigation links (Desktop) */}
-        <nav className="nav-desktop" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-          <Link
-            to="/"
-            className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: location.pathname === '/' ? 700 : 500 }}
-          >
-            <Layers size={15} /> Bulk Screener
-          </Link>
+        <nav
+          className="nav-desktop"
+          style={{ display: 'flex', alignItems: 'center', gap: 20, ...(mobileMenuOpen ? { display: 'none' } : {}) }}
+        >
           <Link
             to="/history"
             className={`nav-link ${location.pathname === '/history' ? 'active' : ''}`}
@@ -70,7 +73,7 @@ export default function Navbar() {
         </nav>
       </div>
 
-      <div className="navbar-right">
+      <div className="navbar-right" style={mobileMenuOpen ? { display: 'none' } : {}}>
         {/* Dark/Light Mode Toggle Button */}
         <button
           onClick={toggleTheme}
@@ -125,14 +128,42 @@ export default function Navbar() {
               >
                 HR Profile
               </button>
-              <button
-                className="btn btn-test btn-sm"
-                onClick={() => testLogin()}
-                id="nav-test-btn"
-                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <Building2 size={13} /> Demo HR Lead
-              </button>
+              <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                <button
+                  className="btn btn-test btn-sm"
+                  onClick={() => { setShowDemoHint(false); sessionStorage.setItem('demo_hint_dismissed', '1'); testLogin(); }}
+                  id="nav-test-btn"
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Building2 size={13} /> Demo HR Lead
+                </button>
+
+                {showDemoHint && (
+                  <div
+                    role="note"
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 8px)',
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      background: '#fff',
+                      border: '1px solid var(--border)',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      boxShadow: '0 8px 20px rgba(0,0,0,0.12)',
+                      fontSize: 13,
+                      color: 'var(--black)',
+                      whiteSpace: 'nowrap',
+                      zIndex: 40,
+                    }}
+                    onClick={() => { setShowDemoHint(false); sessionStorage.setItem('demo_hint_dismissed', '1'); }}
+                  >
+                    <div style={{ position: 'absolute', top: '-8px', left: '50%', transform: 'translateX(-50%)', width: 0, height: 0, borderLeft: '8px solid transparent', borderRight: '8px solid transparent', borderBottom: '8px solid #fff' }} />
+                    <strong style={{ display: 'block', marginBottom: 4 }}>Demo HR Login</strong>
+                    Quick demo session — try now
+                  </div>
+                )}
+              </div>
             </div>
           )
         )}
@@ -150,15 +181,6 @@ export default function Navbar() {
       {/* ─── Mobile Drawer Menu ────────────────────────────────────────────── */}
       {mobileMenuOpen && (
         <div className="nav-mobile-drawer">
-          <Link
-            to="/"
-            className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}
-            onClick={closeMobile}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 16, padding: '8px 0', fontWeight: location.pathname === '/' ? 700 : 500 }}
-          >
-            <Layers size={18} /> Bulk Screener
-          </Link>
-
           <Link
             to="/history"
             className={`nav-link ${location.pathname === '/history' ? 'active' : ''}`}

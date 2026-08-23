@@ -10,12 +10,10 @@ export function ThemeProvider({ children }) {
     try {
       const saved = localStorage.getItem('unthinkable_theme');
       if (saved === 'dark' || saved === 'light') return saved;
-      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        return 'dark';
-      }
     } catch {
       // fallback
     }
+    // Default to light theme unless user explicitly chose otherwise
     return 'light';
   });
 
