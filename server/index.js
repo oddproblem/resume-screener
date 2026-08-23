@@ -88,14 +88,13 @@ app.use(session({
     store: MongoStore.create({
         mongoUrl: process.env.MONGO_URI,
         collectionName: 'sessions',
-        // Keep sessions short-lived and persistent for ~10 minutes
-        ttl: 10 * 60, // 10 minutes
+        ttl: 24 * 60 * 60, // 24 hours
     }),
     cookie: {
         secure: process.env.NODE_ENV === 'production',
         httpOnly: true,
         sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        maxAge: 10 * 60 * 1000, // 10 minutes
+        maxAge: 24 * 60 * 60 * 1000, // 24 hours
     },
     // Refresh session expiry on activity
     rolling: true,
