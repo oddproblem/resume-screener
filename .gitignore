@@ -13,3 +13,6 @@ uploads/
 task.md
 implementation.md
 
+# test/debug artifacts
+*.txt
+*.pdf

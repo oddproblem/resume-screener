@@ -67,3 +67,55 @@ This document records the major technical challenges, performance bottlenecks, a
   Accidental commits of `.env` files or hardcoded key strings.
 * **Resolution**:
   Enforced `.env` and `**/.env` rules in `.gitignore`. Verified all backend services load keys strictly via `process.env.OPENROUTER_API_KEY`. Created `server/.env.example` with safe placeholder strings for public repository documentation.
+
+---
+
+### 7. Cross-Origin Session Cookies Not Persisting (Render + Vercel)
+
+* **Problem**:
+  After deploying the backend to Render and the frontend to Vercel, user sessions were not persisting. Every request was treated as unauthenticated even after a successful login. Data was not being saved to MongoDB despite no errors on the backend.
+* **Root Cause**:
+  Two separate issues:
+  1. The Express server was behind Render's reverse proxy, so `req.secure` returned `false`, causing `express-session` to not set the `Secure` flag on cookies.
+  2. Cross-origin cookies between `*.vercel.app` and `*.onrender.com` require `SameSite=None; Secure` — which only works if Express trusts the proxy.
+* **Resolution**:
+  Added `app.set('trust proxy', 1)` to `server/index.js`. Updated the session cookie config to `sameSite: 'none'` and `secure: true` in production. This allowed the browser to send cookies cross-origin and sessions to persist correctly on Atlas.
+
+---
+
+### 8. `/history` Route Returning 404 on Vercel
+
+* **Problem**:
+  Navigating directly to `https://resume-screener-silk-zeta.vercel.app/history` returned a 404 error instead of loading the Candidate Repository page.
+* **Root Cause**:
+  Vite builds a single-page application (SPA). Vercel serves static files directly; a request to `/history` looks for a physical `history/index.html` file, which doesn't exist. The React Router client-side routing only works when the entry `index.html` is served for all paths.
+* **Resolution**:
+  Created `client/vercel.json` with a catch-all rewrite rule:
+  ```json
+  { "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }
+  ```
+  Also added `client/public/_redirects` (`/* /index.html 200`) as a Netlify fallback. After redeployment, all routes resolved correctly.
+
+---
+
+### 9. MongoDB Atlas Not Receiving Any Data
+
+* **Problem**:
+  After switching from a local MongoDB instance to MongoDB Atlas, no documents were being written. The app appeared to work but the Atlas dashboard showed empty collections.
+* **Root Cause**:
+  The `MONGO_URI` in the Render environment variable was missing the database name in the connection string. Mongoose connected successfully to the cluster but defaulted to the `test` database instead of `resume-screener`, so all queries went to a different database than what the Atlas dashboard was showing.
+* **Resolution**:
+  Updated the Atlas URI to explicitly include the database name:
+  `mongodb+srv://user:pass@cluster0.v5f6qv8.mongodb.net/resume-screener?retryWrites=true&w=majority`
+  Also confirmed the Atlas IP Access List allowed `0.0.0.0/0` for Render's dynamic IP egress.
+
+---
+
+### 10. Accidental Commit of Test Files and PDF to Repository
+
+* **Problem**:
+  Files including `cookies.txt`, `cookies_clear.txt`, `design.txt`, and `smart resume screener (1).pdf` were unintentionally committed and pushed to the public GitHub repository.
+* **Root Cause**:
+  These files were created in the project root during local testing and debugging and were not added to `.gitignore` before the initial `git add .` was run.
+* **Resolution**:
+  Removed all four files from git tracking using `git rm --cached` and committed the removal. Updated `.gitignore` to exclude `*.txt`, `*.pdf`, and other test artifacts from future commits.

@@ -5,6 +5,7 @@ import session from 'express-session';
 import MongoStore from 'connect-mongo';
 import cron from 'node-cron';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { connectDB } from './config/db.js';
 import authRoutes from './routes/auth.js';
 import candidateRoutes from './routes/candidates_routes.js';
@@ -17,6 +18,9 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 
 const app = express();
+
+// Trust proxy for secure cross-origin session cookies behind reverse proxies (like Render/Heroku)
+app.set('trust proxy', 1);
 
 // ─── Security Headers & Middleware ──────────────────────────────────────────
 app.use(helmet({
@@ -54,8 +58,23 @@ const uploadLimiter = rateLimit({
 });
 
 // ─── Middleware ─────────────────────────────────────────────────────────────
+const allowedOrigins = [
+    'http://localhost:5173',
+    'https://resume-screener-silk-zeta.vercel.app'
+];
+if (process.env.CLIENT_URL) {
+    allowedOrigins.push(process.env.CLIENT_URL);
+}
+
 app.use(cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.includes(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error(`Origin ${origin} not allowed by CORS`));
+        }
+    },
     credentials: true,
 }));
 app.use(express.json({ limit: '10mb' }));
@@ -93,7 +112,9 @@ app.use('/api/history', historyRoutes);
 
 // Serve client static build in production and fallback to index.html for SPA routes
 if (process.env.NODE_ENV === 'production') {
-    const clientDist = path.join(process.cwd(), 'client', 'dist');
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = path.dirname(__filename);
+    const clientDist = path.resolve(__dirname, '../client/dist');
     app.use(express.static(clientDist));
     app.get('*', (req, res) => {
         res.sendFile(path.join(clientDist, 'index.html'));
