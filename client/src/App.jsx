@@ -57,7 +57,7 @@ function AppContent() {
           <strong>Unthinkable HR Resume Screener</strong> — Enterprise Candidate Fit & Shortlisting Platform
         </div>
         <div>
-          Google Gemini 3.6 Flash · Node.js · Tesseract OCR · React
+          Google Gemini 2.5 Flash · Node.js · Tesseract OCR · React
         </div>
       </footer>
     </div>

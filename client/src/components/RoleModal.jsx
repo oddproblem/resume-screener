@@ -130,7 +130,7 @@ export default function RoleModal({ isOpen, onClose }) {
             <Building2 size={18} />
           </div>
           <div style={{ fontSize: 13, color: '#0a6640', lineHeight: 1.4 }}>
-            <strong>Enterprise Screening Mode Active:</strong> Batch PDF ingestion, automated OCR parsing, Gemini 3.6 Flash candidate rankings, and shortlists.
+            <strong>Enterprise Screening Mode Active:</strong> Batch PDF ingestion, automated OCR parsing, Gemini 2.5 Flash candidate rankings, and shortlists.
           </div>
         </div>
 

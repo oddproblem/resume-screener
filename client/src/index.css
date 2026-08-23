@@ -570,6 +570,9 @@ a { color: inherit; text-decoration: none; }
   .nav-desktop {
     display: none;
   }
+  .navbar-right {
+    display: none;
+  }
   .nav-mobile-toggle {
     display: flex;
     align-items: center;
@@ -582,7 +585,7 @@ a { color: inherit; text-decoration: none; }
     top: 73px;
     left: 0;
     right: 0;
-    background: #ffffff;
+    background: var(--card-bg, #ffffff);
     border-bottom: 1px solid var(--border);
     padding: 20px 24px 28px 24px;
     gap: 16px;

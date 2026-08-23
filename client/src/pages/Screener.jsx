@@ -525,7 +525,7 @@ ${(results || [])
             <div className="card" style={{ marginTop: 32, background: '#fff', padding: 32, textAlign: 'center' }}>
               <div className="spinner" style={{ margin: '0 auto 16px auto' }} />
               <h3 style={{ fontSize: 20, marginBottom: 8 }}>
-                Ranking Candidate Batch with Gemini 3.6 Flash
+                Ranking Candidate Batch with Gemini 2.5 Flash
               </h3>
               <p style={{ color: 'var(--gray-500)', fontSize: 14, marginBottom: 20 }}>{screeningStepText}</p>
               <div className="progress-bar-outer" style={{ margin: '0 auto' }}>
