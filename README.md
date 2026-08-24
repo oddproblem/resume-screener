@@ -1,223 +1,427 @@
-# Unthinkable Resume Screener
+# Resume Screener
 
-A web app that lets recruiters upload candidate resumes, extract structured data with AI, and compare candidates against a job description. Data is persisted in MongoDB and can be reviewed in the Candidate Repository.
+A self-hosted recruitment tool that handles the tedious parts of screening: pull in PDF/TXT resumes, let the AI extract structured data, paste a job description, and get a scored shortlist in seconds. Built because manually reading 50 resumes for a single role is a waste of everyone's time.
 
-## Demo
-- Live demo: https://resume-screener-silk-zeta.vercel.app/
-- GitHub: https://github.com/YourUsername/unthinkable-resume-screener
-- Demo video: *(add link)*
+**Live demo:** https://resume-screener-silk-zeta.vercel.app/
 
-## Preview
-![Dashboard](./screenshots/dashboard.png)
+---
 
-## What It Does
-- Upload PDF/TXT resumes (single or batch).
-- Extract text, fall back to OCR for scanned files.
-- Use OpenRouter (Gemini‑Flash) to parse name, contact, skills, experience, education.
-- Save profiles and original files to MongoDB for logged‑in users.
-- Create or select a job description and run an AI‑driven fit scoring.
-- View stored candidates, jobs, and screening results on the Candidate Repository page.
+## What it does
 
-## Why I Built It
-Recruiters waste time manually reading piles of resumes. I wanted a self‑hosted tool that automates extraction and initial ranking while keeping full control of the data.
+Upload a batch of resumes → the server extracts text (with OCR fallback for scanned PDFs) → Gemini Flash parses each one into a structured profile → paste a job description and hit Score → every candidate gets a 1–10 fit score with strengths, gaps, and a recruiter-style justification.
 
-## How It Works
-```
-┌─────────────┐   API   ┌───────────────┐   DB   ┌─────────────────────┐
-│  Frontend   │──────►│ Express API    │──────►│ MongoDB Atlas (GridFS)│
-│ (Vite/React)│       │ (Node.js)      │       │                     │
-└─────▲───────┘       └───────▲───────┘       └─────────▲───────────┘
-      │                       │                       │
-  User actions            Session cookies          AI service
-  (upload, login)          (express‑session)       (OpenRouter/Gemini‑Flash)
-```
-- **Auth** – `express-session` with `connect-mongo` stores the session in MongoDB.
-- **File handling** – `multer` streams uploads; PDFs are parsed with `pdf-parse` or OCR via `tesseract.js`.
-- **GridFS** – Binary resume files are saved in a dedicated bucket.
-- **AI extraction** – `extractResumeData` sends raw text to OpenRouter; the LLM returns a structured JSON profile.
-- **Screening** – `scoreCandidate` prompts the LLM with the job description and candidate profile to produce a numeric fit score and justification.
+Logged-in recruiters get persistent storage via MongoDB + GridFS. Guest mode works fine without an account — data just doesn't carry over between sessions.
 
-## Tech Stack
-| Layer      | Technology |
-|------------|------------|
-| Frontend   | Vite, React, React Router, Lucide icons |
-| Backend    | Node.js, Express, express‑session |
-| Database   | MongoDB Atlas (Mongoose, GridFS) |
-| AI / APIs  | OpenRouter (Gemini‑Flash) |
-| Deployment | Render (backend) & Vercel (frontend) |
-
-## Key Features
-- **Resume upload** with OCR fallback.
-- **AI‑driven extraction** of name, contact, skills, experience, education.
-- **Persistent storage** for logged‑in recruiters; guest mode works without saving.
-- **Job description & scoring** with a 1‑10 fit scale and explanatory notes.
-- **Candidate repository** with versioning, search, and detail view.
-- **Export utilities** (CSV/JSON) for shortlists.
-- **Clear database** button with confirmation modal.
+---
 
 ## Screenshots
 
 ### Dashboard
 ![Dashboard](./screenshots/dashboard.png)
-*Main upload interface with drag-and-drop zone and navigation bar.*
 
 ### Resume Ingestion
 ![Ingestion](./screenshots/ingestion.png)
-*Uploading resumes — the app parses text and triggers AI extraction.*
 
 ### Scored Output
 ![Scored Output](./screenshots/scored%20output.png)
-*Candidate cards with extracted profile data after processing.*
 
 ### Scoring Panel
 ![Scoring](./screenshots/scoring.png)
-*AI fit scoring against a job description — enter a JD and run the screener.*
 
 ### Sample Score Card
 ![Score Card](./screenshots/sample%20score%20card.png)
-*Per-candidate score card with numeric fit score and justification notes.*
 
-### AI Comments (Gemini)
+### AI Comments
 ![Gemini Comments](./screenshots/gemini%20comment%20.png)
-*AI-generated commentary explaining candidate strengths and gaps.*
 
 ### Candidate Database
 ![Candidate DB](./screenshots/candidate%20db.png)
-*Candidate Repository page showing stored profiles from previous sessions.*
 
-## Technical Highlights
-- **Cross‑origin session cookies** – `trust proxy` and `SameSite=None; Secure` enable session persistence across Render and Vercel.
-- **Rate limiting** on API endpoints to protect LLM quota.
-- **Dynamic CORS** that trusts localhost and the deployed Vercel URL.
-- **GridFS streaming** for efficient storage of large PDFs.
-- **Nightly cron job** to remove anonymous candidates older than 7 days.
+---
 
-## Project Structure
+## Architecture
+
 ```
-d:\unthinkable\
-├─ client/          # React + Vite frontend
-│  ├─ src/
-│  │  ├─ api/          # Axios instance
-│  │  ├─ components/   # Navbar, UploadZone, CandidateCard, etc.
-│  │  ├─ context/      # Auth, Screening, Theme
-│  │  └─ pages/       # Screener, HistoryPage, NotFound
-├─ server/          # Express backend
-│  ├─ config/        # DB & GridFS configuration
-│  ├─ middleware/    # Multer upload, auth guard
-│  ├─ models/        # Candidate, Job, ScreeningResult, User
-│  ├─ routes/        # auth, candidates, jobs, screening, history
-│  └─ services/       # extractor, scorer, pdfParser, ocrParser
-├─ start.bat        # One‑click Windows launcher
-├─ .gitignore
-└─ README.md
+┌──────────────────────────────────────────────────────────────┐
+│                     Browser (Vite + React)                   │
+│   UploadZone → ScreeningContext → CandidateCard / ScoreCard  │
+└────────────────────────────┬─────────────────────────────────┘
+                             │ HTTPS  (JSON + multipart/form-data)
+                             ▼
+┌──────────────────────────────────────────────────────────────┐
+│                   Express API  (Node.js)                     │
+│                                                              │
+│  /auth            → session login / demo account             │
+│  /api/candidates  → multer → pdf-parse / tesseract           │
+│                     → extractor.js → MongoDB save            │
+│  /api/screening   → scorer.js → OpenRouter                   │
+│  /api/jobs        → CRUD job descriptions                    │
+│  /api/history     → versioned candidate diffs                │
+│                                                              │
+│  Middleware: helmet · express-rate-limit · connect-mongo     │
+└──────────┬────────────────────────┬─────────────────────────┘
+           │                        │
+           ▼                        ▼
+┌─────────────────┐      ┌────────────────────────────────────┐
+│  MongoDB Atlas  │      │          OpenRouter API             │
+│                 │      │                                     │
+│  candidates     │      │  Primary:  gemini-2.5-flash         │
+│  jobs           │      │  Fallback: gemini-2.5-flash-lite    │
+│  screenings     │      │           gpt-4o-mini               │
+│  sessions       │      │           openrouter/free           │
+│  GridFS (PDFs)  │      └────────────────────────────────────┘
+└─────────────────┘
 ```
 
-## Getting Started
-1. **Clone the repo**
-   ```bash
-   git clone https://github.com/YourUsername/unthinkable-resume-screener.git
-   cd unthinkable-resume-screener
-   ```
-2. **Create `.env`** in `server/` (copy from `.env.example`)
-   ```env
-   MONGO_URI=mongodb+srv://<user>:<password>@cluster0.v5f6qv8.mongodb.net/resume-screener?retryWrites=true&w=majority
-   OPENROUTER_API_KEY=sk-or-...
-   SESSION_SECRET=your_random_secret
-   CLIENT_URL=http://localhost:5173
-   BACKEND_URL=http://localhost:5000
-   NODE_ENV=development
-   PORT=5000
-   ```
-3. **Start services** (Windows shortcut)
-   ```bash
-   ./start.bat
-   ```
-   This launches the backend on `http://localhost:5000` and the Vite dev server on `http://localhost:5173`.
-4. Open the app in a browser, click **Instant HR Demo** to create a demo recruiter, then upload resumes.
+### Request flow — resume upload
 
-## Challenges & Solutions
-- **Cross‑origin session cookies** – required `app.set('trust proxy', 1)` and `SameSite=None; Secure` for sessions to survive between Render and Vercel.
-- **Large PDF handling** – streamed uploads directly to GridFS to avoid loading entire files into memory.
-- **OCR fallback** – integrated `tesseract.js` when `pdf-parse` returns no text.
-- **LLM rate limits** – added per‑endpoint rate limiting middleware and exponential back‑off on extraction failures.
+```
+Browser
+  │── POST /api/candidates/upload  (multipart PDF)
+  │
+  ▼
+multer  (memory storage)
+  │── pdf-parse  →  extract text
+  │     └── if empty  →  tesseract.js OCR
+  │
+  ▼
+extractor.js
+  │── build extraction prompt
+  │── runWithLLMPool(prompt)
+  │     └── try gemini-2.5-flash
+  │           └── on error → gemini-2.5-flash-lite → gpt-4o-mini → free router
+  │── parse JSON response
+  │── merge with regex fallback (email, phone, skills) if LLM fails
+  │
+  ▼
+MongoDB  (Candidate doc + GridFS file for auth users)
+  │
+  ▼
+JSON response  →  ScreeningContext  →  CandidateCard render
+```
 
-## Future Improvements
-- Move screening to a background worker (e.g., BullMQ) for large batches.
-- Export screening reports as PDF.
-- Add role‑based access for teams.
-- Implement dark‑mode toggle persisting in local storage.
+### Request flow — fit scoring
 
-## License
-*No license file is provided.*
-
-## Author
-Argha – Full‑stack developer focused on AI‑augmented productivity tools.
+```
+Browser
+  │── POST /api/screening/score  (candidateIds[], jobDescription)
+  │
+  ▼
+screening route
+  │── fetch candidate profiles from MongoDB
+  │── scoreCandidate(jd, profile) per candidate  (parallel)
+  │
+  ▼
+scorer.js
+  │── build scoring prompt
+  │── runWithLLMPool(prompt)
+  │     └── same model fallback chain
+  │── parse { score, verdict, strengths, gaps, justification }
+  │     └── if LLM fails → fallbackSemanticScorer  (local heuristic)
+  │
+  ▼
+ScreeningResult saved  →  JSON response  →  ScoreCard render
 ```
 
 ---
 
-## ⚙️ Environment Configuration
+## LLM Prompts
 
-Create a `.env` file in the `server/` directory (refer to `server/.env.example`):
+All three prompts live in `server/services/`. Understanding them is useful if you want to tune scoring behaviour or swap in a different model.
+
+### 1. Extraction prompt — `extractor.js`
+
+Sent once per resume upload. Instructs the model to return a strict JSON object with no markdown wrapping.
+
+```
+You are an expert AI HR Resume Parser. Extract accurate structured information
+from the resume text below.
+Return ONLY valid JSON — no markdown code blocks, no explanation, no extra text.
+
+Rules for field extraction:
+- "name": Extract the candidate's actual Full Name from the resume header
+  (e.g. "Argha Dutta", "John Smith"). Ignore labels like "Resume", "CV",
+  "Curriculum Vitae", "Page 1", or company names. If not found, use file
+  basename.
+- "email": Extract valid email address or null.
+- "phone": Extract phone number or null.
+- "skills": List all technical skills, frameworks, tools, databases, and
+  languages explicitly mentioned.
+- "experience": Array of work history objects { company, role, duration,
+  description }.
+- "education": Array of degrees { degree, institution, year }.
+- "summary": A concise 2-sentence professional summary in third person.
+
+Required output JSON format:
+{
+  "name": "Full Candidate Name",
+  "email": "email@example.com or null",
+  "phone": "+1-555-0199 or null",
+  "skills": ["React", "Node.js", "Python"],
+  "experience": [
+    {
+      "company": "Company Name",
+      "role": "Software Engineer",
+      "duration": "Jan 2022 – Present",
+      "description": "Implemented microservices..."
+    }
+  ],
+  "education": [{ "degree": "B.Tech CS", "institution": "...", "year": "2022" }],
+  "summary": "Full stack engineer with 3+ years experience..."
+}
+
+Resume text:
+---
+<resume text>
+---
+```
+
+**Fallback:** If the LLM call fails or returns non-JSON, `fallbackExtract` runs — regex for email/phone, keyword-scan against a 60-entry `COMMON_SKILLS` list, and the candidate name is derived from the filename.
+
+---
+
+### 2. Scoring prompt — `scorer.js`
+
+Sent once per candidate-JD pair. The calibration rubric is deliberately strict to prevent the score inflation that plagues most "AI scoring" tools.
+
+```
+You are an expert Principal Technical Recruiter with 15+ years of experience
+conducting rigorous technical evaluations.
+Evaluate the candidate profile against the Job Description objectively,
+strictly, and accurately.
+DO NOT inflate scores. If a candidate lacks core mandatory requirements, is in
+the wrong domain, or is junior applying for a senior/lead role, grade them
+low (1–4) without hesitation.
+
+Scoring Rubric (Strict Calibration):
+  9–10 → Exceptional Fit (Strongly Recommended): Meets or exceeds ALL core
+          technologies, equal or greater required seniority, proven
+          architectural or leadership impact.
+  7–8  → Good Fit (Recommended): Meets majority of primary tech stack and
+          minimum experience; minor secondary gaps easily learned.
+  5–6  → Partial Fit (Maybe): Tangential skills or only half the core
+          technologies; lacks required seniority/years.
+  3–4  → Weak Fit (Not Recommended): Missing multiple core technologies,
+          severe domain mismatch, or junior applying for senior role.
+  1–2  → Unqualified (Not Recommended): Entirely irrelevant background.
+
+Evaluation Rules:
+- Core tech stack match is mandatory. Missing core stack → max score is 4.
+- Seniority: JD requires 5+ years, candidate has < 2 → max score is 3.
+- Base evaluations strictly on real resume evidence. No hallucinated skills.
+
+Job Description:
+---
+<job description>
+---
+
+Candidate Structured Profile:
+---
+Name: <name>
+Skills: <comma-separated list>
+Experience: <JSON array>
+Education: <JSON array>
+Summary: <summary>
+---
+<raw resume text if available>
+---
+
+Return ONLY valid JSON:
+{
+  "score": <integer 1–10>,
+  "verdict": "<Strongly Recommended | Recommended | Maybe | Not Recommended>",
+  "strengths": ["concrete strength citing specific resume evidence"],
+  "gaps": ["specific missing requirement or experience shortfall"],
+  "justification": "2–3 sentences explaining the score with direct evidence."
+}
+```
+
+**Fallback — `fallbackSemanticScorer`:** When the LLM is unavailable, a local heuristic runs entirely in Node.js. It identifies required skills by scanning the JD against a 40-entry `TECH_CATALOG`, estimates candidate years from duration strings and date ranges, checks domain alignment (AI / DevOps / fullstack / UI), applies a 3-point seniority penalty when a junior applies for a senior role, and clamps the final score between 1.0 and 9.8. No external calls needed.
+
+---
+
+### 3. Compare prompt — `scorer.js`
+
+Used on the History page to diff two versions of the same candidate's resume.
+
+```
+You are a professional career coach and resume strategist.
+Compare two versions of a person's resume and classify each change.
+
+Resume Version A (older): <JSON>
+Resume Version B (newer): <JSON>
+
+Return ONLY valid JSON:
+{
+  "improvements": ["change that clearly makes the resume stronger and why"],
+  "regressions": ["change that weakens the resume and why"],
+  "neutral": ["change that is neither better nor worse"],
+  "verdict": "<Significantly Better | Slightly Better | No Change | Slightly Worse | Significantly Worse>",
+  "summary": "2–3 sentences summarising the overall evolution."
+}
+```
+
+**Fallback:** Diffs the `skills` arrays between versions — new skills → improvements, removed skills → regressions — and picks a verdict based on the counts.
+
+---
+
+## LLM pool & model fallback chain
+
+All prompts go through `runWithLLMPool` in `server/services/llmPool.js`. It iterates the chain in order, waits 300ms between attempts, and throws only after every model has failed. The local fallback functions mean the app keeps responding even in that worst case.
+
+| Priority | Model | Notes |
+|----------|-------|-------|
+| 1 (primary) | `google/gemini-2.5-flash` | Fast paid model, ~1s response |
+| 2 | `google/gemini-2.5-flash-lite` | Much cheaper, slightly slower |
+| 3 | `openai/gpt-4o-mini` | Different provider, useful when Google is having a bad day |
+| 4 | `openrouter/free` | Last resort, aggressively rate-limited |
+
+---
+
+## Tech stack
+
+| Layer | What's used |
+|-------|-------------|
+| Frontend | React 19, Vite, React Router v6, Lucide icons |
+| Backend | Node.js, Express, express-session |
+| Database | MongoDB Atlas — Mongoose ODM + GridFS for raw PDFs |
+| AI | OpenRouter → Gemini 2.5 Flash (primary) |
+| Auth | express-session + connect-mongo (session stored in MongoDB) |
+| File parsing | pdf-parse (native), tesseract.js (OCR fallback) |
+| Security | helmet, express-rate-limit |
+| Deployment | Render (backend) + Vercel (frontend) |
+
+---
+
+## Data models
+
+**Candidate** — one document per uploaded file, per version:
+```
+userId          → ObjectId | null  (null = guest session)
+fileId          → GridFS ObjectId  (logged-in users only)
+fileName        → original upload filename
+name, email, phone, skills[], experience[], education[], summary
+rawText         → excluded from list queries  (select: false)
+ocrUsed         → true if tesseract ran instead of pdf-parse
+extractionFailed → true if both LLM and fallback returned nothing useful
+version         → integer, starts at 1
+parentId        → points to previous version for diff view
+createdAt / updatedAt
+```
+
+**ScreeningResult** — one per candidate-JD evaluation:
+```
+candidateId, jobId
+score (1–10), verdict, strengths[], gaps[], justification
+```
+
+**Job** — stored JDs for reuse:
+```
+title, description, userId
+```
+
+---
+
+## Project structure
+
+```
+unthinkable/
+├── client/                      # React + Vite frontend
+│   └── src/
+│       ├── api/                 # Axios instance (base URL, credentials)
+│       ├── components/          # CandidateCard, Navbar, UploadZone, RoleModal, ScoreCard
+│       ├── context/             # AuthContext, ScreeningContext, ThemeContext
+│       ├── pages/               # Screener, HistoryPage, NotFound
+│       └── data/                # Job presets, sample candidates
+├── server/                      # Express backend
+│   ├── config/                  # connectDB, GridFS bucket init
+│   ├── middleware/              # multer upload config, requireAuth guard
+│   ├── models/                  # Candidate, Job, ScreeningResult, User
+│   ├── routes/                  # auth, candidates_routes, jobs, screening, history
+│   └── services/
+│       ├── llmPool.js           # OpenRouter fetch client + model fallback chain
+│       ├── extractor.js         # Extraction prompt + fallback regex parser
+│       ├── scorer.js            # Scoring prompt + semantic fallback + compare prompt
+│       ├── pdfParser.js         # pdf-parse wrapper
+│       └── ocrParser.js         # tesseract.js wrapper
+├── start.bat                    # One-click Windows launcher
+├── PROBLEMS.md                  # Bug log and resolution notes
+└── README.md
+```
+
+---
+
+## Getting started
+
+### Prerequisites
+- Node.js 18+
+- A MongoDB Atlas cluster (free tier is fine)
+- An OpenRouter API key — https://openrouter.ai
+
+### 1. Clone
+
+```bash
+git clone https://github.com/YourUsername/unthinkable-resume-screener.git
+cd unthinkable-resume-screener
+```
+
+### 2. Configure `server/.env`
 
 ```env
-MONGO_URI=mongodb://127.0.0.1:27017/resume-screener
-OPENROUTER_API_KEY=sk-or-v1-your-openrouter-key-here
-SESSION_SECRET=your_random_session_secret
-BACKEND_URL=http://localhost:5000
+MONGO_URI=mongodb+srv://<user>:<password>@cluster0.mongodb.net/resume-screener?retryWrites=true&w=majority
+OPENROUTER_API_KEY=sk-or-v1-...
+SESSION_SECRET=some_long_random_string
 CLIENT_URL=http://localhost:5173
+BACKEND_URL=http://localhost:5000
 NODE_ENV=development
 PORT=5000
 ```
 
-> ⚠️ **Security Note**: Never commit your `OPENROUTER_API_KEY` to source control. Ensure `server/.env` remains listed in `.gitignore`.
+> Never commit this file. `server/.env` is already in `.gitignore`.
+
+### 3a. Windows quick start
+
+Double-click `start.bat` — starts the backend on `:5000` and the Vite dev server on `:5173`, then opens the browser automatically.
+
+### 3b. Manual start
+
+```bash
+# terminal 1
+cd server && npm install && node --env-file=.env index.js
+
+# terminal 2
+cd client && npm install && npm run dev
+```
+
+Open `http://localhost:5173`. Click **Instant HR Demo** to spin up a demo recruiter account, then drag in some resumes.
 
 ---
 
-## 🚀 Getting Started
+## Deployment notes
 
-### Quick Start (Windows One-Click Launcher)
-Double-click `start.bat` in the project root folder. It will:
-1. Start the Node.js backend server on `http://localhost:5000`.
-2. Start the Vite React client on `http://localhost:5173`.
-3. Open `http://localhost:5173` automatically in your web browser.
-
-### Manual Setup
-
-#### 1. Backend Setup:
-```bash
-cd server
-npm install
-node --env-file=.env index.js
-```
-
-#### 2. Frontend Setup:
-```bash
-cd client
-npm install
-npm run dev
-```
+- **Backend → Render.** The server pings its own `/health` endpoint every 14 minutes via cron to prevent cold starts on the free plan.
+- **Frontend → Vercel.** `client/public/_redirects` routes all paths to `index.html` for SPA navigation.
+- Cross-origin sessions work because the backend sets `trust proxy: 1` and issues `SameSite=None; Secure` cookies in production — without both, the browser silently drops the cookie on cross-site requests.
+- A nightly cron at 2am (server time) deletes anonymous candidate records older than 7 days.
 
 ---
 
-## 📁 Directory Structure
+## Things I ran into
 
-```
-d:\unthinkable\
-├── client/                      # React 19 + Vite Frontend
-│   ├── src/
-│   │   ├── api/                 # Axios client configuration
-│   │   ├── components/          # CandidateCard, Navbar, UploadZone, RoleModal
-│   │   ├── context/             # ScreeningContext, AuthContext, ThemeContext
-│   │   ├── pages/               # Screener, HistoryPage, NotFound
-│   │   └── data/                # Job presets and sample candidates
-├── server/                      # Express + MongoDB Backend
-│   ├── config/                  # Database & GridFS configuration
-│   ├── middleware/              # Upload middleware
-│   ├── models/                  # Candidate, Job, ScreeningResult, User schemas
-│   ├── routes/                  # Screening, Candidates, Jobs, History, Auth routes
-│   └── services/                # llmPool, extractor, scorer, ocrParser, pdfParser
-├── start.bat                    # One-click Windows startup script
-├── PROBLEMS.md                  # Comprehensive troubleshooting and resolution log
-└── README.md                    # Project documentation
-```
+**Cross-origin session cookies.** Getting `express-session` to survive the Render → Vercel hop took a while. You need `app.set('trust proxy', 1)` *and* `SameSite=None; Secure` — miss either one and the session disappears silently on cross-origin requests, which is genuinely confusing to debug.
+
+**OCR fallback.** `pdf-parse` returns nothing for scanned/image-based PDFs. `tesseract.js` handles those but it's noticeably slower (2–4s vs ~200ms), so the record gets flagged with `ocrUsed: true` so you can tell which path ran.
+
+**Score inflation.** Early versions of the scoring prompt returned 7s and 8s for almost everyone regardless of fit. Adding the explicit hard caps (missing core stack → max 4, seniority mismatch → max 3) and the "DO NOT inflate" instruction brought it in line with what a real recruiter would say.
+
+**LLM rate limits.** OpenRouter's free tier has aggressive limits. The four-model fallback chain plus the local semantic scorer means the app keeps working even when all API calls fail — slower results, but not a broken page.
+
+---
+
+## License
+
+No license file provided.
+
+## Author
+
+Argha — full-stack developer. Built this to explore LLM-in-the-loop workflows for real recruitment use cases.
