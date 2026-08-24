@@ -3,6 +3,7 @@
 A self-hosted recruitment tool that handles the tedious parts of screening: pull in PDF/TXT resumes, let the AI extract structured data, paste a job description, and get a scored shortlist in seconds. Built because manually reading 50 resumes for a single role is a waste of everyone's time.
 
 **Live demo:** https://resume-screener-silk-zeta.vercel.app/
+**Youtube Link:** https://github.com/oddproblem
 
 ---
 
@@ -415,12 +416,6 @@ Open `http://localhost:5173`. Click **Instant HR Demo** to spin up a demo recrui
 **Score inflation.** Early versions of the scoring prompt returned 7s and 8s for almost everyone regardless of fit. Adding the explicit hard caps (missing core stack → max 4, seniority mismatch → max 3) and the "DO NOT inflate" instruction brought it in line with what a real recruiter would say.
 
 **LLM rate limits.** OpenRouter's free tier has aggressive limits. The four-model fallback chain plus the local semantic scorer means the app keeps working even when all API calls fail — slower results, but not a broken page.
-
----
-
-## License
-
-No license file provided.
 
 ## Author
 
