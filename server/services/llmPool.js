@@ -18,6 +18,28 @@ const MODEL_CHAIN = [
   'openrouter/free',                   // Fallback 3 — Free auto-router
 ];
 
+// Max LLM requests in flight across the whole server (OpenRouter rate-limits per key, so
+// firing every candidate at once just causes 429s and slow fallbacks).
+const MAX_CONCURRENT = Math.max(1, parseInt(process.env.LLM_CONCURRENCY, 10) || 4);
+// Per-model-call timeout, so one stalled request can't hold a screening run forever.
+const CALL_TIMEOUT_MS = Math.max(1000, parseInt(process.env.LLM_TIMEOUT_MS, 10) || 30_000);
+
+let active = 0;
+const waiting = [];
+
+async function withSlot(fn) {
+  if (active >= MAX_CONCURRENT) {
+    await new Promise((resolve) => waiting.push(resolve));
+  }
+  active++;
+  try {
+    return await fn();
+  } finally {
+    active--;
+    waiting.shift()?.();
+  }
+}
+
 function getApiKey() {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) {
@@ -47,6 +69,7 @@ async function callModel(model, prompt) {
       model,
       messages: [{ role: 'user', content: prompt }],
     }),
+    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
 
   const data = await response.json();
@@ -72,19 +95,21 @@ async function callModel(model, prompt) {
  * @returns {Promise<string>} - Raw text response
  */
 export async function runWithLLMPool(prompt) {
-  let lastError = null;
+  return withSlot(async () => {
+    let lastError = null;
 
-  for (const model of MODEL_CHAIN) {
-    try {
-      const result = await callModel(model, prompt);
-      return result;
-    } catch (err) {
-      lastError = err;
-      console.warn(`[llmPool] Model "${model}" encountered error (${err.message}). Trying next fallback...`);
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      continue;
+    for (const model of MODEL_CHAIN) {
+      try {
+        return await callModel(model, prompt);
+      } catch (err) {
+        lastError = err;
+        // Auth/config errors fail identically on every model, so don't walk the whole chain
+        if (err.status === 401 || err.status === 403) break;
+        console.warn(`[llmPool] Model "${model}" encountered error (${err.message}). Trying next fallback...`);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
     }
-  }
 
-  throw lastError || new Error('All models in the LLM pool are rate-limited or unavailable.');
+    throw lastError || new Error('All models in the LLM pool are rate-limited or unavailable.');
+  });
 }

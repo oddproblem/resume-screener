@@ -182,9 +182,9 @@ ${(results || [])
                   alignItems: 'center',
                   gap: 6
                 }}
-                title="Wipe candidate database, saved jobs, and screening results"
+                title="Delete the candidates, saved jobs, and screening results stored for your session"
               >
-                <Trash2 size={14} /> Clear Database
+                <Trash2 size={14} /> Clear My Data
               </button>
 
               <button
@@ -265,10 +265,10 @@ ${(results || [])
                   <AlertTriangle size={28} />
                 </div>
                 <h3 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 10px 0', color: 'var(--black)' }}>
-                  Clear Entire Database?
+                  Clear Your Data?
                 </h3>
                 <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: '0 0 24px 0' }}>
-                  This will permanently delete all candidate profiles, screening results, and saved jobs from MongoDB. This action cannot be undone.
+                  This will permanently delete the candidate profiles, screening results, and saved jobs stored for your session. This action cannot be undone.
                 </p>
                 <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
                   <button

@@ -9,4 +9,6 @@ const jobSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+jobSchema.index({ userId: 1, createdAt: -1 });
+
 export default mongoose.model('Job', jobSchema);

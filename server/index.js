@@ -12,12 +12,21 @@ import candidateRoutes from './routes/candidates_routes.js';
 import jobRoutes from './routes/jobs.js';
 import screeningRoutes from './routes/screening.js';
 import historyRoutes from './routes/history.js';
+import adminRoutes from './routes/admin.js';
+import visitRoutes from './routes/visit.js';
 import Candidate from './models/Candidate.js';
+import Visitor from './models/Visitor.js';
+import { visitor } from './middleware/visitor.js';
+import { deleteOwnerData } from './services/ownerData.js';
 
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 const app = express();
+
+// Visitor sessions last 30 days of inactivity; their stored data is purged after the same period
+const SESSION_TTL_DAYS = 30;
+const DATA_RETENTION_DAYS = 30;
 
 // Trust proxy for secure cross-origin session cookies behind reverse proxies (like Render/Heroku)
 app.set('trust proxy', 1);
@@ -30,32 +39,8 @@ app.use(helmet({
 // ─── Database ──────────────────────────────────────────────────────────────
 connectDB();
 
-// ─── Rate Limiters ──────────────────────────────────────────────────────────
-const apiLimiter = rateLimit({
-    windowMs: 1 * 60 * 1000,
-    max: 120,
-    message: { error: 'Too many requests, please try again later.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
-
-const authLimiter = rateLimit({
-    windowMs: 1 * 60 * 1000,
-    max: 30,
-    message: { error: 'Too many auth requests, please try again shortly.' },
-});
-
-const screeningLimiter = rateLimit({
-    windowMs: 1 * 60 * 1000,
-    max: 120,
-    message: { error: 'AI evaluation rate limit reached. Please wait a moment before running more analyses.' },
-});
-
-const uploadLimiter = rateLimit({
-    windowMs: 1 * 60 * 1000,
-    max: 120,
-    message: { error: 'Upload rate limit reached. Please slow down.' },
-});
+// Health check sits before sessions so keep-alive pings don't create visitor records
+app.get('/health', (req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }));
 
 // ─── Middleware ─────────────────────────────────────────────────────────────
 const allowedOrigins = [
@@ -79,7 +64,16 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use('/api/', apiLimiter);
+
+// Backstop per-IP limit, applied before sessions so clearing cookies can't bypass it
+app.use(['/api', '/auth'], rateLimit({
+    windowMs: 60 * 1000,
+    limit: 300,
+    keyGenerator: (req) => ipKeyGenerator(req.ip),
+    message: { error: 'Too many requests from this network, please slow down.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+}));
 
 app.use(session({
     secret: process.env.SESSION_SECRET || 'dev-secret',
@@ -88,25 +82,63 @@ app.use(session({
     store: MongoStore.create({
         mongoUrl: process.env.MONGO_URI,
         collectionName: 'sessions',
-        ttl: 24 * 60 * 60, // 24 hours
+        ttl: SESSION_TTL_DAYS * 24 * 60 * 60,
+        touchAfter: 60 * 60, // write unchanged sessions to Mongo at most once an hour
     }),
     cookie: {
         secure: process.env.NODE_ENV === 'production',
         httpOnly: true,
         sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        maxAge: 24 * 60 * 60 * 1000, // 24 hours
+        maxAge: SESSION_TTL_DAYS * 24 * 60 * 60 * 1000,
     },
     // Refresh session expiry on activity
     rolling: true,
 }));
 
-// ─── Routes ─────────────────────────────────────────────────────────────────
-app.get('/health', (req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }));
+// Every browser gets a visitor ID in its session cookie (req.visitorId / req.ownerId)
+app.use(visitor);
 
+// ─── Per-visitor rate limiters ──────────────────────────────────────────────
+const byVisitor = (req) => req.visitorId || ipKeyGenerator(req.ip);
+const byIp = (req) => ipKeyGenerator(req.ip);
+
+function limiter({ windowMs, limit, message, key = byVisitor }) {
+    return rateLimit({
+        windowMs,
+        limit,
+        keyGenerator: key,
+        message: { error: message },
+        standardHeaders: true,
+        legacyHeaders: false,
+    });
+}
+
+const apiLimiter = limiter({ windowMs: 60 * 1000, limit: 120, message: 'Too many requests, please try again later.' });
+const authLimiter = limiter({ windowMs: 60 * 1000, limit: 30, message: 'Too many auth requests, please try again shortly.' });
+
+// Endpoints that call the paid LLM: limited per visitor, plus a looser per-IP cap
+const LLM_WINDOW = 10 * 60 * 1000;
+const llmLimiters = [
+    limiter({ windowMs: LLM_WINDOW, limit: 15, message: 'AI evaluation limit reached (15 per 10 minutes). Please wait a few minutes.' }),
+    limiter({ windowMs: LLM_WINDOW, limit: 45, key: byIp, message: 'AI evaluation limit reached for this network. Please wait a few minutes.' }),
+];
+const uploadLimiters = [
+    limiter({ windowMs: LLM_WINDOW, limit: 15, message: 'Upload limit reached (15 batches per 10 minutes). Please wait a few minutes.' }),
+    limiter({ windowMs: LLM_WINDOW, limit: 45, key: byIp, message: 'Upload limit reached for this network. Please wait a few minutes.' }),
+];
+
+app.use('/api/', apiLimiter);
+
+// ─── Routes ─────────────────────────────────────────────────────────────────
 app.use('/auth', authLimiter, authRoutes);
-app.use('/api/candidates', uploadLimiter, candidateRoutes);
+app.use('/api/visit', visitRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/candidates/upload', uploadLimiters);
+app.use('/api/candidates', candidateRoutes);
 app.use('/api/jobs', jobRoutes);
-app.use('/api/screening', screeningLimiter, screeningRoutes);
+app.use('/api/screening/run', llmLimiters);
+app.use('/api/screening', screeningRoutes);
+app.use(['/api/history/compare', '/api/history/compare-direct'], llmLimiters);
 app.use('/api/history', historyRoutes);
 
 // Serve client static build in production and fallback to index.html for SPA routes
@@ -146,15 +178,22 @@ if (process.env.NODE_ENV === 'production' && process.env.BACKEND_URL) {
     });
 }
 
-// Clean up anonymous candidate records older than 7 days (every night at 2am)
+// Nightly at 2am: purge data of visitors inactive for DATA_RETENTION_DAYS, and legacy ownerless records.
+// Visitor documents themselves are kept so the admin panel still shows who visited.
 cron.schedule('0 2 * * *', async() => {
     try {
-        const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-        const { deletedCount } = await Candidate.deleteMany({
-            userId: null,
-            createdAt: { $lt: cutoff },
-        });
-        console.log(`[cron] cleaned ${deletedCount} anonymous candidates`);
+        const cutoff = new Date(Date.now() - DATA_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+        const stale = await Visitor.find({ lastSeen: { $lt: cutoff }, dataPurgedAt: null }).select('_id').lean();
+        let purged = 0;
+        for (const v of stale) {
+            const deleted = await deleteOwnerData(v._id);
+            purged += deleted.candidates;
+            await Visitor.updateOne({ _id: v._id }, { $set: { dataPurgedAt: new Date() } });
+        }
+
+        const legacyCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+        const { deletedCount } = await Candidate.deleteMany({ userId: null, createdAt: { $lt: legacyCutoff } });
+        console.log(`[cron] purged data for ${stale.length} inactive visitors (${purged} candidates), ${deletedCount} ownerless candidates`);
     } catch (e) {
         console.error('[cron] cleanup error:', e.message);
     }

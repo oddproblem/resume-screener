@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Database, FileText, Trash2, RefreshCw, Lock, Sparkles, UserCheck, Briefcase, GraduationCap, AlertTriangle } from 'lucide-react';
+import { Trash2, RefreshCw, Briefcase, GraduationCap, AlertTriangle } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useScreening } from '../context/ScreeningContext';
 
 export default function HistoryPage() {
-  const { user, testLogin, setIsRoleModalOpen } = useAuth();
+  // Data is owned by the visitor session (or account when signed in); refetch when that changes
+  const { user } = useAuth();
   const { clearDatabase: contextClearDatabase } = useScreening();
   const [candidates, setCandidates] = useState([]);
   const [jobs, setJobs] = useState([]);
@@ -15,10 +16,6 @@ export default function HistoryPage() {
   const [isClearing, setIsClearing] = useState(false);
 
   const fetchData = async () => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     try {
       const [candRes, jobRes] = await Promise.all([
@@ -75,7 +72,6 @@ export default function HistoryPage() {
               Persistent storage of parsed candidate profiles, technical qualifications, and target role criteria.
             </p>
           </div>
-          {user && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <button className="btn btn-secondary btn-sm" onClick={fetchData}>
                 <RefreshCw size={14} /> Refresh Records
@@ -93,10 +89,9 @@ export default function HistoryPage() {
                   gap: 6
                 }}
               >
-                <Trash2 size={14} /> Clear Database
+                <Trash2 size={14} /> Clear My Data
               </button>
             </div>
-          )}
         </div>
 
         {/* ─── Clear DB Confirmation Modal ─────────────────────────────────────── */}
@@ -139,10 +134,10 @@ export default function HistoryPage() {
                 <AlertTriangle size={28} />
               </div>
               <h3 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 10px 0', color: 'var(--black)' }}>
-                Clear Entire Database?
+                Clear Your Data?
               </h3>
               <p style={{ fontSize: 14, color: 'var(--gray-500)', lineHeight: 1.5, margin: '0 0 24px 0' }}>
-                This will permanently delete all candidate profiles, screening results, and saved jobs from MongoDB. This action cannot be undone.
+                This will permanently delete the candidate profiles, screening results, and saved jobs stored for your session. This action cannot be undone.
               </p>
               <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
                 <button
@@ -174,69 +169,7 @@ export default function HistoryPage() {
           </div>
         )}
 
-        {/* ─── Non-Logged In Gate Banner ─────────────────────────────────────────── */}
-        {!user ? (
-          <div
-            className="card"
-            style={{
-              padding: '48px 36px',
-              textAlign: 'center',
-              background: 'var(--card-bg)',
-              border: '1px solid var(--border)',
-              borderRadius: 24,
-              boxShadow: 'var(--shadow-md)',
-              maxWidth: 680,
-              margin: '40px auto 0 auto',
-            }}
-          >
-            <div
-              style={{
-                width: 64,
-                height: 64,
-                borderRadius: '50%',
-                background: 'var(--card-subtle-bg)',
-                border: '1px solid var(--border)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 auto 20px auto',
-                color: 'var(--black)',
-              }}
-            >
-              <Lock size={28} />
-            </div>
-
-            <h2 style={{ fontSize: 24, fontWeight: 700, margin: '0 0 10px 0', color: 'var(--black)', letterSpacing: '-0.02em' }}>
-              Candidate Database Storage Restricted
-            </h2>
-
-            <p style={{ color: 'var(--gray-500)', fontSize: 15, lineHeight: 1.6, maxWidth: 520, margin: '0 auto 28px auto' }}>
-              Database persistence is disabled for guest sessions. Please <strong>log in</strong> to store, organize, and inspect candidate profiles across screening sessions.
-            </p>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={async () => {
-                  await testLogin();
-                }}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 24px', fontSize: 14 }}
-              >
-                <Sparkles size={16} /> Instant Demo HR Login
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setIsRoleModalOpen(true)}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 24px', fontSize: 14 }}
-              >
-                <UserCheck size={16} /> Log In / Sign Up
-              </button>
-            </div>
-          </div>
-        ) : loading ? (
+        {loading ? (
           <div className="card" style={{ padding: 60, textAlign: 'center', background: 'var(--card-bg)', border: '1px solid var(--border)' }}>
             <div className="spinner" style={{ margin: '0 auto 16px auto' }} />
             <p style={{ color: 'var(--gray-500)' }}>Loading candidate repository...</p>

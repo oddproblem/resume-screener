@@ -276,7 +276,8 @@ export async function scoreCandidate(jobDescription, candidateProfile) {
     return parseJSON(rawText);
   } catch (err) {
     console.warn('[scorer] LLM pool error, using calibrated semantic scoring engine:', err.message);
-    return fallbackSemanticScorer(jobDescription, candidateProfile);
+    // Flagged so callers don't save/cache it; the next run retries the LLM
+    return { ...fallbackSemanticScorer(jobDescription, candidateProfile), fallback: true };
   }
 }
 

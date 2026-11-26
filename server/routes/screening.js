@@ -4,143 +4,170 @@ import Job from '../models/Job.js';
 import Candidate from '../models/Candidate.js';
 import ScreeningResult from '../models/ScreeningResult.js';
 import { scoreCandidate } from '../services/scorer.js';
+import { requireVisitor } from '../middleware/visitor.js';
+import { bumpVisitor } from '../services/visitorTracker.js';
 
 const router = express.Router();
 
+router.use(requireVisitor);
+
+const MAX_CANDIDATES_PER_RUN = 100;
+
+/** Find (or create) the stored copy of a candidate the client sent inline, e.g. a built-in sample. */
+async function persistInlineCandidate(candidate, ownerId) {
+  const fileName = String(candidate.fileName || `${candidate.name || 'Candidate'}.pdf`).slice(0, 120);
+  const existing = await Candidate.findOne({ userId: ownerId, fileName })
+    .sort({ version: -1 })
+    .select('+rawText')
+    .lean();
+  if (existing) return existing;
+
+  const created = await Candidate.create({
+    userId: ownerId,
+    fileName,
+    name: candidate.name || 'Candidate',
+    email: candidate.email || null,
+    phone: candidate.phone || null,
+    skills: Array.isArray(candidate.skills) ? candidate.skills : [],
+    experience: Array.isArray(candidate.experience) ? candidate.experience : [],
+    education: Array.isArray(candidate.education) ? candidate.education : [],
+    summary: candidate.summary || null,
+    rawText: String(candidate.rawText || '').slice(0, 12000),
+    ocrUsed: Boolean(candidate.ocrUsed),
+    version: 1,
+  });
+  return created.toObject();
+}
+
 /**
  * POST /api/screening/run
- * Body: { jobId: string, candidateIds: string[] }
+ * Body: { jobId, jobDescription, candidateIds: string[], candidates: object[] }
+ *   candidateIds — candidates already stored for this visitor (sent as IDs only, no resume text)
+ *   candidates   — candidates not stored yet (e.g. built-in samples); saved on first run
  *
- * Scores each candidate against the job using Gemini.
- * Results are upserted (re-running replaces old scores).
- * Response is sorted by score descending.
+ * A score already saved for the same candidate + job is reused instead of calling the LLM again,
+ * so re-running a batch only pays for new candidates. Response is sorted by score descending.
  */
 router.post('/run', async (req, res) => {
   try {
     const { jobId, candidateIds, candidates: rawCandidates, jobDescription: rawJd } = req.body;
+    const ownerId = req.ownerId;
 
-    let jobDescription = rawJd || '';
+    let jobDescription = typeof rawJd === 'string' ? rawJd : '';
     let jobTitle = 'Target Role';
 
+    let ownedJobId = null;
     if (jobId && mongoose.isValidObjectId(jobId)) {
-      const job = await Job.findById(jobId);
+      const job = await Job.findOne({ _id: jobId, userId: ownerId });
       if (job) {
         jobDescription = job.description;
         jobTitle = job.title;
+        ownedJobId = job._id;
       }
     }
 
-    if (!jobDescription && !jobId) {
+    if (!jobDescription.trim()) {
       return res.status(400).json({ error: 'Job description or valid jobId is required' });
     }
 
-    let candidatesList = [];
+    // 1. Stored candidates, looked up by ID (only the visitor's own), including resume text
+    const ids = Array.isArray(candidateIds) ? candidateIds.filter((id) => mongoose.isValidObjectId(id)) : [];
+    const stored = ids.length
+      ? await Candidate.find({ _id: { $in: ids }, userId: ownerId }).select('+rawText').lean()
+      : [];
+    const storedIds = new Set(stored.map((c) => String(c._id)));
 
-    // 1. If client provided candidates array directly
-    if (Array.isArray(rawCandidates) && rawCandidates.length > 0) {
-      candidatesList = rawCandidates;
-    } 
-    // 2. Query candidates by ID from DB
-    else if (Array.isArray(candidateIds) && candidateIds.length > 0) {
-      const validCandidateIds = candidateIds.filter(id => mongoose.isValidObjectId(id));
-      if (validCandidateIds.length > 0) {
-        candidatesList = await Candidate.find({ _id: { $in: validCandidateIds } }).select('-rawText');
-      }
-    }
+    // 2. Candidates sent inline that aren't stored yet
+    const inline = (Array.isArray(rawCandidates) ? rawCandidates : [])
+      .filter((c) => c && typeof c === 'object' && !storedIds.has(String(c._id)));
 
-    if (candidatesList.length === 0) {
+    if (stored.length + inline.length === 0) {
       return res.status(400).json({ error: 'No candidates provided for evaluation' });
     }
+    if (stored.length + inline.length > MAX_CANDIDATES_PER_RUN) {
+      return res.status(400).json({ error: `Too many candidates in one run (max ${MAX_CANDIDATES_PER_RUN}).` });
+    }
 
-    // Evaluate candidates concurrently across the round-robin Gemini API key pool
-    const results = await Promise.all(
-      candidatesList.map(async (candidate) => {
+    const inlineDocs = await Promise.all(
+      inline.map(async (c) => {
         try {
-          const profile = {
-            name: candidate.name,
-            skills: candidate.skills,
-            experience: candidate.experience,
-            education: candidate.education,
-            summary: candidate.summary,
-            // Include raw resume text as fallback context so Gemini can score even if structured fields are empty
-            resumeText: candidate.rawText
-              ? candidate.rawText.slice(0, 4000)
-              : undefined,
-          };
+          const doc = await persistInlineCandidate(c, ownerId);
+          return { doc, clientId: c._id };
+        } catch (persistErr) {
+          console.warn('[screening] Candidate auto-persist note:', persistErr.message);
+          return { doc: { ...c, rawText: String(c.rawText || '').slice(0, 12000) }, clientId: c._id, unsaved: true };
+        }
+      })
+    );
 
-          const scored = await scoreCandidate(jobDescription, profile);
+    const entries = [
+      ...stored.map((doc) => ({ doc, clientId: String(doc._id) })),
+      ...inlineDocs,
+    ];
 
-          // Persist candidate to MongoDB (logged-in users & demo HR only)
-          const sessionUserId = req.session?.user?.id || null;
-          let candDocId = candidate._id;
+    // Previously saved scores for this job
+    const cachedById = new Map();
+    if (ownedJobId) {
+      const savedIds = entries.filter((e) => !e.unsaved).map((e) => e.doc._id);
+      const cached = await ScreeningResult.find({ jobId: ownedJobId, candidateId: { $in: savedIds } }).lean();
+      for (const r of cached) cachedById.set(String(r.candidateId), r);
+    }
 
-          if (sessionUserId) {
-            if (!candDocId || !mongoose.isValidObjectId(candDocId)) {
-              try {
-                const existing = await Candidate.findOne({
-                  userId: sessionUserId,
-                  fileName: candidate.fileName || candidate.name,
-                });
-                if (existing) {
-                  candDocId = existing._id;
-                } else {
-                  const created = await Candidate.create({
-                    userId: sessionUserId,
-                    fileName: candidate.fileName || `${candidate.name || 'Candidate'}.pdf`,
-                    name: candidate.name || 'Candidate',
-                    email: candidate.email || null,
-                    phone: candidate.phone || null,
-                    skills: candidate.skills || [],
-                    experience: candidate.experience || [],
-                    education: candidate.education || [],
-                    summary: candidate.summary || null,
-                    rawText: candidate.rawText || '',
-                    version: 1,
-                  });
-                  candDocId = created._id;
-                }
-              } catch (persistErr) {
-                console.warn('[screening] Candidate auto-persist note:', persistErr.message);
-              }
-            }
+    bumpVisitor(req.visitorId, 'screenings', 1);
 
-            // Upsert screening result in MongoDB
-            if (jobId && mongoose.isValidObjectId(jobId) && candDocId && mongoose.isValidObjectId(candDocId)) {
-              await ScreeningResult.findOneAndUpdate(
-                { candidateId: candDocId, jobId: jobId },
-                {
-                  score: scored.score,
-                  verdict: scored.verdict,
-                  strengths: scored.strengths ?? [],
-                  gaps: scored.gaps ?? [],
-                  justification: scored.justification,
-                },
-                { upsert: true, new: true }
-              );
-            }
+    // LLM calls are throttled globally inside llmPool, so starting them together is safe
+    const results = await Promise.all(
+      entries.map(async ({ doc, clientId, unsaved }) => {
+        const candidate = {
+          _id: unsaved ? clientId : doc._id,
+          clientId,
+          name: doc.name,
+          email: doc.email,
+          phone: doc.phone,
+          fileName: doc.fileName,
+          skills: doc.skills,
+          experience: doc.experience,
+          education: doc.education,
+          summary: doc.summary,
+          ocrUsed: doc.ocrUsed,
+        };
+
+        try {
+          const hit = !unsaved && cachedById.get(String(doc._id));
+          if (hit) {
+            const { score, verdict, strengths, gaps, justification } = hit;
+            return { candidate, result: { score, verdict, strengths, gaps, justification }, cached: true };
           }
 
-          return {
-            candidate: {
-              _id: candDocId || candidate._id,
-              name: candidate.name,
-              email: candidate.email,
-              phone: candidate.phone,
-              fileName: candidate.fileName,
-              skills: candidate.skills,
-              experience: candidate.experience,
-              education: candidate.education,
-              summary: candidate.summary,
-              ocrUsed: candidate.ocrUsed,
-            },
-            result: scored,
-          };
+          const scored = await scoreCandidate(jobDescription, {
+            name: doc.name,
+            skills: doc.skills,
+            experience: doc.experience,
+            education: doc.education,
+            summary: doc.summary,
+            // Raw resume text as extra context so the model can score even if structured fields are empty
+            resumeText: doc.rawText ? doc.rawText.slice(0, 4000) : undefined,
+          });
+
+          // Only real LLM scores are saved (and therefore reused on the next run)
+          if (ownedJobId && !unsaved && !scored.fallback) {
+            await ScreeningResult.findOneAndUpdate(
+              { candidateId: doc._id, jobId: ownedJobId },
+              {
+                score: scored.score,
+                verdict: scored.verdict,
+                strengths: scored.strengths ?? [],
+                gaps: scored.gaps ?? [],
+                justification: scored.justification,
+              },
+              { upsert: true, new: true }
+            );
+          }
+
+          return { candidate, result: scored };
         } catch (err) {
-          console.error(`[screening] Failed for ${candidate.fileName || candidate.name}:`, err.message);
-          return {
-            candidate: { _id: candidate._id, name: candidate.name, fileName: candidate.fileName },
-            error: err.message,
-          };
+          console.error(`[screening] Failed for ${doc.fileName || doc.name}:`, err.message);
+          return { candidate, error: err.message };
         }
       })
     );
@@ -148,7 +175,7 @@ router.post('/run', async (req, res) => {
     // Sort highest score first
     results.sort((a, b) => (b.result?.score ?? 0) - (a.result?.score ?? 0));
 
-    res.json({ results, jobId, jobTitle });
+    res.json({ results, jobId: ownedJobId, jobTitle });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -160,6 +187,12 @@ router.post('/run', async (req, res) => {
  */
 router.get('/results/:jobId', async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.jobId)) {
+      return res.status(400).json({ error: 'Invalid job ID format' });
+    }
+    const job = await Job.exists({ _id: req.params.jobId, userId: req.ownerId });
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
     const results = await ScreeningResult.find({ jobId: req.params.jobId })
       .populate('candidateId', 'name email fileName skills summary ocrUsed version')
       .sort({ score: -1 });

@@ -1,7 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import Candidate from '../models/Candidate.js';
-import { requireAuth } from '../middleware/requireAuth.js';
+import { requireVisitor } from '../middleware/visitor.js';
 import { compareResumeVersions } from '../services/scorer.js';
 
 const router = express.Router();
@@ -27,8 +27,8 @@ router.post('/compare-direct', async (req, res) => {
   }
 });
 
-// All subsequent history routes require a logged-in session
-router.use(requireAuth);
+// All subsequent history routes are scoped to the current visitor/account
+router.use(requireVisitor);
 
 /**
  * GET /api/history
@@ -36,7 +36,7 @@ router.use(requireAuth);
  */
 router.get('/', async (req, res) => {
   try {
-    const candidates = await Candidate.find({ userId: req.session.user.id })
+    const candidates = await Candidate.find({ userId: req.ownerId })
       .select('-rawText')
       .sort({ fileName: 1, version: 1 });
 
@@ -62,12 +62,12 @@ router.get('/:candidateId/versions', async (req, res) => {
     }
     const base = await Candidate.findOne({
       _id: req.params.candidateId,
-      userId: req.session.user.id,
+      userId: req.ownerId,
     });
     if (!base) return res.status(404).json({ error: 'Not found' });
 
     const versions = await Candidate.find({
-      userId: req.session.user.id,
+      userId: req.ownerId,
       fileName: base.fileName,
     })
       .select('-rawText')
@@ -94,8 +94,8 @@ router.post('/compare', async (req, res) => {
     }
 
     const [vA, vB] = await Promise.all([
-      Candidate.findOne({ _id: versionAId, userId: req.session.user.id }),
-      Candidate.findOne({ _id: versionBId, userId: req.session.user.id }),
+      Candidate.findOne({ _id: versionAId, userId: req.ownerId }),
+      Candidate.findOne({ _id: versionBId, userId: req.ownerId }),
     ]);
 
     if (!vA || !vB) return res.status(404).json({ error: 'One or both versions not found' });

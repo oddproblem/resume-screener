@@ -7,10 +7,13 @@ import { extractWithOCR } from '../services/ocrParser.js';
 import { extractResumeData } from '../services/extractor.js';
 import { uploadToGridFS } from '../config/gridfs.js';
 import path from 'path';
-import Job from '../models/Job.js';
-import ScreeningResult from '../models/ScreeningResult.js';
+import { requireVisitor } from '../middleware/visitor.js';
+import { deleteCandidateCascade, deleteOwnerData } from '../services/ownerData.js';
+import { bumpVisitor } from '../services/visitorTracker.js';
 
 const router = express.Router();
+
+router.use(requireVisitor);
 
 function sanitizeFileName(name) {
     if (!name) return 'resume.pdf';
@@ -21,7 +24,8 @@ function sanitizeFileName(name) {
 router.post('/upload', upload.array('resumes', 10), async(req, res) => {
     try {
         if (!req.files || req.files.length === 0) return res.status(400).json({ error: 'No files uploaded' });
-        const userId = (req.session && req.session.user && req.session.user.id) || null;
+        const userId = req.ownerId;
+        bumpVisitor(req.visitorId, 'uploads', req.files.length);
 
         const results = await Promise.all(
             req.files.map(async(file) => {
@@ -117,20 +121,16 @@ router.post('/upload', upload.array('resumes', 10), async(req, res) => {
 
 router.get('/', async(req, res) => {
     try {
-        const userId = (req.session && req.session.user && req.session.user.id) || null;
-        if (!userId) return res.json({ candidates: [], requireLogin: true });
-        const candidates = await Candidate.find({ userId }).select('-rawText').sort({ createdAt: -1 }).limit(100);
+        const candidates = await Candidate.find({ userId: req.ownerId }).select('-rawText').sort({ createdAt: -1 }).limit(100);
         res.json({ candidates, requireLogin: false });
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+/** DELETE /api/candidates/clear-all — deletes only the current visitor's own data */
 router.delete('/clear-all', async(req, res) => {
     try {
-        const userId = (req.session && req.session.user && req.session.user.id) || null;
-        let candFilter = {};
-        if (userId) candFilter = { $or: [{ userId }, { userId: null }] };
-        const [cands, jobs, results] = await Promise.all([Candidate.deleteMany(candFilter), Job.deleteMany({}), ScreeningResult.deleteMany({})]);
-        res.json({ message: 'Database cleared successfully', deleted: { candidates: cands.deletedCount, jobs: jobs.deletedCount, screeningResults: results.deletedCount } });
+        const deleted = await deleteOwnerData(req.ownerId);
+        res.json({ message: 'Your data was cleared successfully', deleted });
     } catch (err) { console.error(err);
         res.status(500).json({ error: err.message }); }
 });
@@ -138,7 +138,7 @@ router.delete('/clear-all', async(req, res) => {
 router.get('/:id', async(req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid candidate ID format' });
-        const candidate = await Candidate.findById(req.params.id).select('-rawText');
+        const candidate = await Candidate.findOne({ _id: req.params.id, userId: req.ownerId }).select('-rawText');
         if (!candidate) return res.status(404).json({ error: 'Candidate not found' });
         res.json({ candidate });
     } catch (err) { res.status(500).json({ error: err.message }); }
@@ -147,11 +147,9 @@ router.get('/:id', async(req, res) => {
 router.delete('/:id', async(req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid candidate ID format' });
-        const candidate = await Candidate.findById(req.params.id);
+        const candidate = await Candidate.findOne({ _id: req.params.id, userId: req.ownerId }).select('_id fileId');
         if (!candidate) return res.status(404).json({ error: 'Not found' });
-        const userId = (req.session && req.session.user && req.session.user.id) || null;
-        if (candidate.userId && candidate.userId.toString() !== userId) return res.status(403).json({ error: 'Forbidden' });
-        await candidate.deleteOne();
+        await deleteCandidateCascade(candidate);
         res.json({ message: 'Deleted' });
     } catch (err) { res.status(500).json({ error: err.message }); }
 });

@@ -200,17 +200,33 @@ export function ScreeningProvider({ children }) {
       setScreeningProgress(65);
       setScreeningStepText('Scoring technical depth, calculating strengths & identifying candidate gaps...');
 
-      const candidateIds = candidates.map((c) => c._id);
+      // Candidates already stored on the server are sent as IDs only (no resume text);
+      // the rest (built-in samples, locally parsed files) are sent inline and saved on first run.
+      const isStoredId = (id) => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id);
+      const candidateIds = candidates.filter((c) => isStoredId(c._id)).map((c) => c._id);
+      const inlineCandidates = candidates
+        .filter((c) => !isStoredId(c._id))
+        .map((c) => ({ ...c, rawText: (c.rawText || '').slice(0, 12000) }));
       let screeningData = null;
 
       try {
         const { data } = await api.post('/api/screening/run', {
           jobId: jId,
-          candidateIds: candidateIds,
-          candidates: candidates,
+          candidateIds,
+          candidates: inlineCandidates,
           jobDescription: jobDescription,
         });
         screeningData = data.results;
+
+        // Swap inline candidates' temporary IDs for their stored IDs so the next run sends IDs only
+        const storedIdFor = new Map(
+          (screeningData || [])
+            .filter((r) => r.candidate?.clientId && isStoredId(String(r.candidate._id)))
+            .map((r) => [r.candidate.clientId, String(r.candidate._id)])
+        );
+        if (storedIdFor.size > 0) {
+          setCandidates((prev) => prev.map((c) => (storedIdFor.has(c._id) ? { ...c, _id: storedIdFor.get(c._id) } : c)));
+        }
       } catch (backendErr) {
         console.warn('Direct screening API fallback:', backendErr.message);
       }
@@ -231,6 +247,7 @@ export function ScreeningProvider({ children }) {
       const finalResults = candidates.map((c) => {
         const backendMatch = screeningData?.find(
           (sd) =>
+            sd.candidate?.clientId === c._id ||
             sd.candidate?._id === c._id ||
             sd.candidate?.fileName === c.fileName ||
             sd.candidate?.name === c.name

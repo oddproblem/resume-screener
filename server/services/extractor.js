@@ -114,8 +114,9 @@ export async function extractResumeData(resumeText, fileName = '') {
   const fallback = fallbackExtract(text, fileName);
 
   try {
-    // Call AI for high-accuracy candidate extraction (Name, Email, Skills, Experience, Education)
-    const rawText = await runWithLLMPool(buildExtractionPrompt(text, fileName));
+    // Call AI for high-accuracy candidate extraction (Name, Email, Skills, Experience, Education).
+    // Capped at the same 12k characters stored in the DB so huge text files can't create huge prompts.
+    const rawText = await runWithLLMPool(buildExtractionPrompt(text.slice(0, 12000), fileName));
     const parsed = parseJSON(rawText);
 
     return {

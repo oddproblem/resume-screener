@@ -53,59 +53,6 @@ function tokenize(text) {
 }
 
 /**
- * Word overlap ratio between two text blocks
- */
-function textSimilarity(textA, textB) {
-  const tokensA = tokenize(textA);
-  const tokensB = tokenize(textB);
-  if (tokensA.length === 0 && tokensB.length === 0) return 0;
-  if (tokensA.length === 0 || tokensB.length === 0) return 0;
-
-  return jaccardSimilarity(tokensA, tokensB);
-}
-
-/**
- * Compare experience entries deeply — match on company names, roles, descriptions
- */
-function experienceSimilarity(expA, expB) {
-  if (!expA?.length && !expB?.length) return 0;
-  if (!expA?.length || !expB?.length) return 0;
-
-  const companiesA = expA.map(e => (e.company || '').toLowerCase().trim()).filter(Boolean);
-  const companiesB = expB.map(e => (e.company || '').toLowerCase().trim()).filter(Boolean);
-  const companySim = jaccardSimilarity(companiesA, companiesB);
-
-  const rolesA = expA.map(e => (e.role || '').toLowerCase().trim()).filter(Boolean);
-  const rolesB = expB.map(e => (e.role || '').toLowerCase().trim()).filter(Boolean);
-  const roleSim = jaccardSimilarity(rolesA, rolesB);
-
-  // Also compare experience descriptions
-  const descA = expA.map(e => e.description || '').join(' ');
-  const descB = expB.map(e => e.description || '').join(' ');
-  const descSim = textSimilarity(descA, descB);
-
-  return companySim * 0.4 + roleSim * 0.35 + descSim * 0.25;
-}
-
-/**
- * Compare education entries
- */
-function educationSimilarity(eduA, eduB) {
-  if (!eduA?.length && !eduB?.length) return 0;
-  if (!eduA?.length || !eduB?.length) return 0;
-
-  const instA = eduA.map(e => (e.institution || '').toLowerCase().trim()).filter(Boolean);
-  const instB = eduB.map(e => (e.institution || '').toLowerCase().trim()).filter(Boolean);
-  const instSim = jaccardSimilarity(instA, instB);
-
-  const degA = eduA.map(e => (e.degree || '').toLowerCase().trim()).filter(Boolean);
-  const degB = eduB.map(e => (e.degree || '').toLowerCase().trim()).filter(Boolean);
-  const degSim = jaccardSimilarity(degA, degB);
-
-  return instSim * 0.6 + degSim * 0.4;
-}
-
-/**
  * Email domain similarity
  */
 function emailSimilarity(emailA, emailB) {
@@ -158,11 +105,64 @@ function nameSimilarity(nameA, nameB) {
   return Math.max(partsSim, containsSim);
 }
 
+// ─── Precomputed comparison ─────────────────────────────────────────────────
+// detectDuplicates compares every pair of candidates. Tokenizing each candidate's text once,
+// instead of once per pair, keeps the pairwise loop cheap. The scoring formula is unchanged.
+
+/** Jaccard similarity of two prepared Sets; 0 when either is missing or empty. */
+function jaccardSets(a, b) {
+  if (!a || !b || a.size === 0 || b.size === 0) return 0;
+  const [small, large] = a.size <= b.size ? [a, b] : [b, a];
+  let intersection = 0;
+  for (const item of small) {
+    if (large.has(item)) intersection++;
+  }
+  return intersection / (a.size + b.size - intersection);
+}
+
+const toSet = (arr) => (arr?.length ? new Set(arr.map((s) => s.toLowerCase().trim())) : null);
+const tokenSet = (text) => toSet(tokenize(text));
+const fieldSet = (items, key) => toSet((items || []).map((e) => (e[key] || '').toLowerCase().trim()).filter(Boolean));
+
+function prepareCandidate(c) {
+  return {
+    skills: toSet(c.skills),
+    experience: c.experience?.length
+      ? {
+          companies: fieldSet(c.experience, 'company'),
+          roles: fieldSet(c.experience, 'role'),
+          desc: tokenSet(c.experience.map((e) => e.description || '').join(' ')),
+        }
+      : null,
+    education: c.education?.length
+      ? {
+          institutions: fieldSet(c.education, 'institution'),
+          degrees: fieldSet(c.education, 'degree'),
+        }
+      : null,
+    summary: tokenSet(c.summary),
+    rawText: tokenSet(c.rawText),
+  };
+}
+
+function preparedExperienceSimilarity(a, b) {
+  if (!a || !b) return 0;
+  return jaccardSets(a.companies, b.companies) * 0.4
+    + jaccardSets(a.roles, b.roles) * 0.35
+    + jaccardSets(a.desc, b.desc) * 0.25;
+}
+
+function preparedEducationSimilarity(a, b) {
+  if (!a || !b) return 0;
+  return jaccardSets(a.institutions, b.institutions) * 0.6 + jaccardSets(a.degrees, b.degrees) * 0.4;
+}
+
 /**
  * Compute deep similarity between two candidates.
  * Returns a score from 0 to 1 with a breakdown of contributing factors.
+ * `preparedA` / `preparedB` are optional results of prepareCandidate().
  */
-function computeSimilarity(candidateA, candidateB) {
+function computeSimilarity(candidateA, candidateB, preparedA = prepareCandidate(candidateA), preparedB = prepareCandidate(candidateB)) {
   const weights = {
     skills: 0.30,
     experience: 0.25,
@@ -174,13 +174,13 @@ function computeSimilarity(candidateA, candidateB) {
   };
 
   const breakdown = {
-    skills: jaccardSimilarity(candidateA.skills, candidateB.skills),
-    experience: experienceSimilarity(candidateA.experience, candidateB.experience),
-    education: educationSimilarity(candidateA.education, candidateB.education),
-    summary: textSimilarity(candidateA.summary, candidateB.summary),
+    skills: jaccardSets(preparedA.skills, preparedB.skills),
+    experience: preparedExperienceSimilarity(preparedA.experience, preparedB.experience),
+    education: preparedEducationSimilarity(preparedA.education, preparedB.education),
+    summary: jaccardSets(preparedA.summary, preparedB.summary),
     name: nameSimilarity(candidateA.name, candidateB.name),
     email: emailSimilarity(candidateA.email, candidateB.email),
-    rawText: textSimilarity(candidateA.rawText, candidateB.rawText),
+    rawText: jaccardSets(preparedA.rawText, preparedB.rawText),
   };
 
   let compositeScore = 0;
@@ -201,12 +201,13 @@ function computeSimilarity(candidateA, candidateB) {
  */
 export function detectDuplicates(candidates, threshold = SIMILARITY_THRESHOLD) {
   const duplicateMap = new Map();
+  const prepared = candidates.map(prepareCandidate);
 
   for (let i = 0; i < candidates.length; i++) {
     for (let j = i + 1; j < candidates.length; j++) {
       const a = candidates[i];
       const b = candidates[j];
-      const result = computeSimilarity(a, b);
+      const result = computeSimilarity(a, b, prepared[i], prepared[j]);
 
       if (result.score >= threshold) {
         const idA = a._id || `idx-${i}`;

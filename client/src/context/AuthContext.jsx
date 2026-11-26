@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import api from '../api/client';
+import api, { ensureSession } from '../api/client';
 
 const AuthContext = createContext(null);
 
@@ -9,13 +9,10 @@ export function AuthProvider({ children }) {
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
 
   useEffect(() => {
-    api.get('/auth/me')
-      .then((r) => {
-        const u = r.data.user;
-        setUser(u);
-        setRoleState('recruiter');
-      })
-      .catch(() => setUser(null));
+    ensureSession().then((r) => {
+      setUser(r?.data?.user ?? null);
+      setRoleState('recruiter');
+    });
   }, []);
 
   const signup = async (name, email, company = 'Enterprise HR') => {

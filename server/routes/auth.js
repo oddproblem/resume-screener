@@ -105,9 +105,10 @@ router.get('/me', (req, res) => {
  * POST /auth/logout
  */
 router.post('/logout', (req, res) => {
-  req.session.destroy((err) => {
+  // Only drop the account; keep the visitor session so the browser keeps its own data
+  delete req.session.user;
+  req.session.save((err) => {
     if (err) return res.status(500).json({ error: 'Logout failed' });
-    res.clearCookie('connect.sid');
     res.json({ message: 'Logged out' });
   });
 });
