@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Send, Mail, PartyPopper, HeartHandshake, AlertTriangle, CheckCircle2, XCircle, MinusCircle } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -20,7 +20,7 @@ function problemFor(c) {
 }
 
 export default function MailModal({ onClose }) {
-  const { user } = useAuth();
+  const { user, openSignIn } = useAuth();
   const { results, jobTitle, selectedIds, setMailStatus } = useScreening();
 
   const [config, setConfig] = useState(null);
@@ -90,11 +90,20 @@ export default function MailModal({ onClose }) {
         return next;
       });
     } catch (e) {
-      setSendError(e.response?.data?.error || e.message);
+      // Session expired or signed out in another tab: sign in again, then retry with the same drafts
+      if (e.response?.status === 401 && e.response?.data?.code === 'LOGIN_REQUIRED') {
+        setSendError('Your sign-in has expired. Sign in again to send.');
+        openSignIn('Sign in again to send these emails. Your drafts are kept and sending resumes right after.', () => sendRef.current?.());
+      } else {
+        setSendError(e.response?.data?.error || e.message);
+      }
     } finally {
       setSending(false);
     }
   };
+  // Lets the post-sign-in callback call the latest `send` (with the current drafts)
+  const sendRef = useRef(send);
+  useEffect(() => { sendRef.current = send; });
 
   const nameFor = (id) => (results || []).find((r) => String(r.candidate._id) === id)?.candidate?.name || 'Candidate';
 
@@ -121,7 +130,7 @@ export default function MailModal({ onClose }) {
           <div className="mail-alert mail-alert-warn">
             <AlertTriangle size={16} style={{ flexShrink: 0 }} />
             <div>
-              <strong>Email isn't set up on the server yet.</strong> Add <code>GMAIL_USER</code> and <code>GMAIL_APP_PASSWORD</code> (a Google App Password) to <code>server/.env</code> and restart the server. You can still preview the emails here.
+              <strong>Email isn't set up on the server yet.</strong> Set <code>BREVO_API_KEY</code> + <code>MAIL_FROM_EMAIL</code> (or <code>GMAIL_USER</code> + <code>GMAIL_APP_PASSWORD</code>) on the server and restart it. You can still preview the emails here.
             </div>
           </div>
         )}

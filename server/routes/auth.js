@@ -96,7 +96,7 @@ router.post('/otp/request', async (req, res) => {
       }
     } else {
       // Local development without Gmail credentials: print the code instead of emailing it
-      console.log(`[auth] DEV login code for ${email}: ${code} (set GMAIL_USER/GMAIL_APP_PASSWORD to email it)`);
+      console.log(`[auth] DEV login code for ${email}: ${code} (set BREVO_API_KEY or GMAIL_USER/GMAIL_APP_PASSWORD to email it)`);
     }
 
     res.json({ sent: true, expiresIn: OTP_TTL_MS / 1000, resendIn: OTP_RESEND_MS / 1000, devConsole: !mailReady });
