@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { Layers, FileText, ArrowRight, Download, Search, RefreshCw, Building2, ShieldCheck, AlertTriangle, Trash2, Mail, Check } from 'lucide-react';
+import { Layers, FileText, ArrowRight, Download, Search, RefreshCw, Building2, ShieldCheck, AlertTriangle, Trash2, Mail, Check, Lock, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import UploadZone from '../components/UploadZone';
 import CandidateCard from '../components/CandidateCard';
 import MailModal from '../components/MailModal';
+import Tour, { startTour } from '../components/Tour';
 import { JOB_PRESETS, SAMPLE_CANDIDATES } from '../data/presets';
 import { useAuth } from '../context/AuthContext';
 import { useScreening, isStoredId } from '../context/ScreeningContext';
 
 export default function Screener() {
-  const { setIsRoleModalOpen } = useAuth();
+  const { setIsRoleModalOpen, isVerified, openSignIn } = useAuth();
   const {
     selectedPresetId,
     jobTitle,
@@ -43,6 +44,19 @@ export default function Screener() {
   } = useScreening();
 
   const [showMailModal, setShowMailModal] = useState(false);
+
+  // Demo mode: everything works without an account except sending email, which needs a verified
+  // address. Sign-in opens on demand and the mail window follows straight after.
+  const handleMailClick = () => {
+    if (isVerified) {
+      setShowMailModal(true);
+      return;
+    }
+    openSignIn(
+      'Sending emails to candidates needs a verified email address. Sign in with a one-time code and the mail window will open right after.',
+      () => setShowMailModal(true)
+    );
+  };
 
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -187,12 +201,22 @@ ${(results || [])
 
   return (
     <div className="screener-app">
+      <Tour />
       {/* ─── Hero Section ──────────────────────────────────────────────────────── */}
       <section className="section" style={{ paddingTop: 140, paddingBottom: 60, borderBottom: '1px solid var(--border)' }}>
         <div className="container">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 16, marginBottom: 16 }}>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={startTour}
+                style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}
+                title="Replay the quick walkthrough"
+              >
+                <Compass size={14} /> How it works
+              </button>
+
               <button
                 className="btn btn-ghost btn-sm"
                 onClick={() => setShowClearConfirm(true)}
@@ -351,7 +375,7 @@ ${(results || [])
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 28 }}>
             {/* ─── Column 1: Job Description ───────────────────────────────────── */}
-            <div className="card" style={{ background: '#fff', padding: 36 }}>
+            <div className="card" id="tour-job" style={{ background: '#fff', padding: 36 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
                 <h2 style={{ fontSize: 24, letterSpacing: '-0.03em' }}>01. Target Job Criteria</h2>
                 <span className="badge badge-strong">Preset Loaded</span>
@@ -424,7 +448,7 @@ ${(results || [])
             </div>
 
             {/* ─── Column 2: Resume Ingestion ──────────────────────────────────── */}
-            <div className="card" style={{ background: '#fff', padding: 36 }}>
+            <div className="card" id="tour-resumes" style={{ background: '#fff', padding: 36 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
                 <h2 style={{ fontSize: 24, letterSpacing: '-0.03em' }}>
                   02. Candidate Resumes
@@ -697,8 +721,15 @@ ${(results || [])
                     )}
                   </div>
                 </div>
-                <button type="button" className="btn btn-mail" onClick={() => setShowMailModal(true)} id="mail-btn">
-                  <Mail size={17} /> MAIL
+                <button
+                  type="button"
+                  className="btn btn-mail"
+                  onClick={handleMailClick}
+                  id="mail-btn"
+                  title={isVerified ? 'Email the selected and remaining candidates' : 'Sign in with your email to send candidate emails'}
+                >
+                  {isVerified ? <Mail size={17} /> : <Lock size={16} />} MAIL
+                  {!isVerified && <span className="mail-btn-hint">sign in</span>}
                 </button>
               </div>
               {showMailModal && <MailModal onClose={() => setShowMailModal(false)} />}

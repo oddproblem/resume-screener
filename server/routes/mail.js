@@ -15,6 +15,9 @@ const SEND_CONCURRENCY = 2;
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const validIds = (ids) => (Array.isArray(ids) ? ids.map(String).filter((id) => mongoose.isValidObjectId(id)) : []);
 
+/** True only for accounts that proved their email with a one-time code (not guests or the demo). */
+const hasVerifiedEmail = (req) => Boolean(req.session?.user && !req.session.user.isTest && req.session.user.email);
+
 async function sentInLastDay(ownerId) {
   return MailLog.countDocuments({ ownerId, status: 'sent', createdAt: { $gte: new Date(Date.now() - DAY_MS) } });
 }
@@ -40,6 +43,7 @@ router.get('/config', async (req, res) => {
       dailyLimit: cfg.dailyLimit,
       sentToday,
       remainingToday: Math.max(0, cfg.dailyLimit - sentToday),
+      signedIn: hasVerifiedEmail(req),
       defaults: DEFAULT_TEMPLATES,
     });
   } catch (err) {
@@ -65,6 +69,10 @@ router.post('/status', async (req, res) => {
  */
 router.post('/send', async (req, res) => {
   try {
+    // Guests and demo users can use everything else; sending real email needs a verified address
+    if (!hasVerifiedEmail(req)) {
+      return res.status(401).json({ error: 'Sign in with your email to send candidate emails.', code: 'LOGIN_REQUIRED' });
+    }
     const cfg = mailConfig();
     if (!cfg.configured) {
       return res.status(503).json({ error: 'Email is not configured on the server. Add GMAIL_USER and GMAIL_APP_PASSWORD to server/.env and restart.' });

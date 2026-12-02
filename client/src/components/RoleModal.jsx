@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { X, Sparkles, Mail, ArrowLeft, KeyRound, LogOut } from 'lucide-react';
+import { X, Sparkles, Mail, ArrowLeft, KeyRound, LogOut, Lock } from 'lucide-react';
 import { LogoMark } from './Logo';
 
 /**
@@ -8,7 +8,7 @@ import { LogoMark } from './Logo';
  * Signed-in recruiters see their profile here instead.
  */
 export default function RoleModal({ isOpen, onClose }) {
-  const { requestOtp, verifyOtp, updateProfile, testLogin, logout, user } = useAuth();
+  const { requestOtp, verifyOtp, updateProfile, testLogin, logout, user, authReason } = useAuth();
   const signedIn = Boolean(user && !user.isTest);
 
   // The modal is mounted only while open (App.jsx), so these start fresh every time
@@ -128,6 +128,12 @@ export default function RoleModal({ isOpen, onClose }) {
           )}
         </div>
 
+        {authReason && !signedIn && (
+          <div className="mail-alert auth-reason" role="status">
+            <Lock size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>{authReason}</span>
+          </div>
+        )}
         {error && <div className="mail-alert mail-alert-bad" role="alert">{error}</div>}
 
         {signedIn ? (
@@ -152,9 +158,12 @@ export default function RoleModal({ isOpen, onClose }) {
               <button type="submit" className="btn btn-mail" disabled={busy || !email.trim() || resendIn > 0}>
                 <Mail size={16} /> {busy ? 'Sending…' : resendIn > 0 ? `Wait ${resendIn}s` : 'Email me a code'}
               </button>
-              <button type="button" className="btn btn-secondary" onClick={() => run(async () => { await testLogin(); onClose(); })} disabled={busy}>
-                <Sparkles size={15} /> Instant demo
-              </button>
+              {/* The demo profile can't send email, so don't offer it when sign-in was asked for that */}
+              {!authReason && (
+                <button type="button" className="btn btn-secondary" onClick={() => run(async () => { await testLogin(); onClose(); })} disabled={busy}>
+                  <Sparkles size={15} /> Instant demo
+                </button>
+              )}
             </div>
           </form>
         ) : (

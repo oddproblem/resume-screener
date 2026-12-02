@@ -1,18 +1,33 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import api, { ensureSession } from '../api/client';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined); // undefined = loading
-  const [, setRoleState] = useState('recruiter');
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
+  // Why the sign-in modal was opened (e.g. "to send emails"), and what to do once signed in
+  const [authReason, setAuthReason] = useState(null);
+  const afterSignIn = useRef(null);
 
   useEffect(() => {
-    ensureSession().then((r) => {
-      setUser(r?.data?.user ?? null);
-      setRoleState('recruiter');
-    });
+    ensureSession().then((r) => setUser(r?.data?.user ?? null));
+  }, []);
+
+  /** Accounts that proved their email with a code. Guests and the demo profile are not verified. */
+  const isVerified = Boolean(user && !user.isTest && user.email);
+
+  /** Open the sign-in modal, optionally explaining why and running `onSuccess` after sign-in. */
+  const openSignIn = useCallback((reason = null, onSuccess = null) => {
+    setAuthReason(reason);
+    afterSignIn.current = onSuccess;
+    setIsRoleModalOpen(true);
+  }, []);
+
+  const closeSignIn = useCallback(() => {
+    setIsRoleModalOpen(false);
+    setAuthReason(null);
+    afterSignIn.current = null;
   }, []);
 
   // Email one-time-code sign-in: step 1 sends the code, step 2 verifies it and starts the session
@@ -24,7 +39,9 @@ export function AuthProvider({ children }) {
   const verifyOtp = async (email, code) => {
     const { data } = await api.post('/auth/otp/verify', { email, code });
     setUser(data.user);
-    setRoleState('recruiter');
+    const next = afterSignIn.current;
+    afterSignIn.current = null;
+    next?.();
     return data;
   };
 
@@ -37,7 +54,6 @@ export function AuthProvider({ children }) {
   const testLogin = async () => {
     const { data } = await api.get('/auth/test-login?role=recruiter');
     setUser(data.user);
-    setRoleState('recruiter');
     return data.user;
   };
 
@@ -56,6 +72,7 @@ export function AuthProvider({ children }) {
         user,
         setUser,
         role: 'recruiter',
+        isVerified,
         requestOtp,
         verifyOtp,
         updateProfile,
@@ -64,6 +81,9 @@ export function AuthProvider({ children }) {
         loading: user === undefined,
         isRoleModalOpen,
         setIsRoleModalOpen,
+        openSignIn,
+        closeSignIn,
+        authReason,
       }}
     >
       {children}
@@ -72,4 +92,3 @@ export function AuthProvider({ children }) {
 }
 
 export const useAuth = () => useContext(AuthContext);
-

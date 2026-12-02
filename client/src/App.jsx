@@ -55,14 +55,14 @@ function PageTitleHandler() {
 }
 
 function AppContent() {
-  const { isRoleModalOpen, setIsRoleModalOpen } = useAuth();
+  const { isRoleModalOpen, closeSignIn } = useAuth();
 
   return (
     <div className="app-layout" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <PageTitleHandler />
       <PageViewTracker />
       <Navbar />
-      {isRoleModalOpen && <RoleModal isOpen onClose={() => setIsRoleModalOpen(false)} />}
+      {isRoleModalOpen && <RoleModal isOpen onClose={closeSignIn} />}
       <div style={{ flex: 1 }}>
         <Suspense fallback={
           <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
