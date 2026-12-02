@@ -8,15 +8,19 @@
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1/chat/completions';
 
 /**
- * Ordered model fallback chain.
- * Index 0 = primary (openrouter/free auto-routes dynamically across all active free capacity)
+ * Ordered model fallback chain (index 0 = primary). Override with LLM_MODELS=comma,separated,ids.
+ * google/gemini-2.5-flash, the old primary, was retired on OpenRouter (Dec 2026), so every call
+ * was silently failing over. Check https://openrouter.ai/api/v1/models when changing this list.
  */
-const MODEL_CHAIN = [
-  'google/gemini-2.5-flash',           // Primary — Fast paid Gemini 2.5 Flash (~1s response time)
-  'google/gemini-2.5-flash-lite',      // Fallback 1 — Ultra-cheap Gemini Flash Lite
-  'openai/gpt-4o-mini',                // Fallback 2 — Fast GPT-4o mini
-  'openrouter/free',                   // Fallback 3 — Free auto-router
+const DEFAULT_MODEL_CHAIN = [
+  'anthropic/claude-haiku-5.5',        // Primary — fast, strong JSON adherence, $0.10/$0.50 per 1M tokens
+  'google/gemini-3.1-flash-lite',      // Fallback 1
+  'google/gemini-2.5-flash-lite',      // Fallback 2
+  'openai/gpt-4o-mini',                // Fallback 3
+  'openrouter/free',                   // Fallback 4 — free auto-router
 ];
+const MODEL_CHAIN = (process.env.LLM_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
+if (MODEL_CHAIN.length === 0) MODEL_CHAIN.push(...DEFAULT_MODEL_CHAIN);
 
 // Max LLM requests in flight across the whole server (OpenRouter rate-limits per key, so
 // firing every candidate at once just causes 429s and slow fallbacks).
@@ -63,7 +67,7 @@ async function callModel(model, prompt) {
       'Authorization': `Bearer ${key}`,
       'Content-Type': 'application/json',
       'HTTP-Referer': process.env.CLIENT_URL || 'http://localhost:5173',
-      'X-Title': 'Resume Screener',
+      'X-Title': 'HRez',
     },
     body: JSON.stringify({
       model,

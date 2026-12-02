@@ -1,9 +1,9 @@
 @echo off
-title Unthinkable HR Resume Screener - Launcher
+title HRez - Launcher
 color 0A
 
 echo ========================================================
-echo    Launching Unthinkable HR Resume Screener Project
+echo    Launching HRez Project
 echo ========================================================
 echo.
 
@@ -12,14 +12,14 @@ cd /d "%~dp0"
 
 :: 1. Start Backend Server in a new window
 echo [1/3] Starting Backend Server (Port 5000)...
-start "Unthinkable - Backend Server (Port 5000)" cmd /k "cd /d "%~dp0server" && node --env-file=.env index.js"
+start "HRez - Backend Server (Port 5000)" cmd /k "cd /d "%~dp0server" && node --env-file=.env index.js"
 
 :: 2. Wait 2 seconds for server DB connection
 timeout /t 2 /nobreak >nul
 
 :: 3. Start Frontend Client in a new window
 echo [2/3] Starting Frontend Client (Port 5173)...
-start "Unthinkable - Frontend Client (Port 5173)" cmd /k "cd /d "%~dp0client" && npm run dev"
+start "HRez - Frontend Client (Port 5173)" cmd /k "cd /d "%~dp0client" && npm run dev"
 
 :: 4. Open Browser
 timeout /t 3 /nobreak >nul

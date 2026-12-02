@@ -8,7 +8,7 @@ const ThemeContext = createContext({
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     try {
-      const saved = localStorage.getItem('unthinkable_theme');
+      const saved = (localStorage.getItem('hrez_theme') || localStorage.getItem('unthinkable_theme'));
       if (saved === 'dark' || saved === 'light') return saved;
     } catch {
       // fallback
@@ -20,7 +20,7 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
-      localStorage.setItem('unthinkable_theme', theme);
+      localStorage.setItem('hrez_theme', theme);
     } catch {
       // ignore
     }

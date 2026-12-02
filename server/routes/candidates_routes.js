@@ -34,7 +34,7 @@ router.post('/upload', upload.array('resumes', 10), async(req, res) => {
                 try {
                     let rawText = '';
                     let ocrUsed = false;
-                    if (file.mimetype === 'text/plain' || file.originalname.endsWith('.txt')) {
+                    if (file.mimetype === 'text/plain' || /\.txt$/i.test(file.originalname)) {
                         rawText = file.buffer.toString('utf-8');
                     } else {
                         try {
@@ -58,54 +58,49 @@ router.post('/upload', upload.array('resumes', 10), async(req, res) => {
                     }
 
                     let extracted = {};
-                    try { extracted = await extractResumeData(rawText, originalName); } catch (e) { console.error(e); }
+                    let extractionFailed = false;
+                    try {
+                        extracted = await extractResumeData(rawText, originalName);
+                        extractionFailed = Boolean(extracted.aiFailed);
+                    } catch (e) {
+                        console.error('[upload] extraction failed:', e.message);
+                        extractionFailed = true;
+                    }
 
+                    // req.ownerId is always set (requireVisitor), so every upload is stored
                     let version = 1;
                     let parentId = null;
-                    if (userId) {
-                        const prev = await Candidate.findOne({ userId, fileName: originalName }).sort({ version: -1 });
-                        if (prev) { version = prev.version + 1;
-                            parentId = prev._id; }
+                    const prev = await Candidate.findOne({ userId, fileName: originalName }).sort({ version: -1 });
+                    if (prev) {
+                        version = prev.version + 1;
+                        parentId = prev._id;
                     }
 
                     let fileId = null;
-                    if (userId) {
-                        try { fileId = await uploadToGridFS(file.buffer, originalName, { userId, version }); } catch (gfsErr) { console.warn(gfsErr.message); }
+                    try {
+                        fileId = await uploadToGridFS(file.buffer, originalName, { userId, version });
+                    } catch (gfsErr) {
+                        console.warn('[upload] GridFS upload failed:', gfsErr.message);
                     }
 
-                    let candidate = null;
-                    if (userId) {
-                        candidate = await Candidate.create({
-                            userId,
-                            fileId,
-                            fileName: originalName,
-                            rawText: rawText.slice(0, 12000),
-                            ocrUsed,
-                            version,
-                            parentId,
-                            name: extracted.name ?? null,
-                            email: extracted.email ?? null,
-                            phone: extracted.phone ?? null,
-                            skills: extracted.skills ?? [],
-                            experience: extracted.experience ?? [],
-                            education: extracted.education ?? [],
-                            summary: extracted.summary ?? null,
-                        });
-                    } else {
-                        candidate = {
-                            _id: 'guest-' + Date.now(),
-                            fileName: originalName,
-                            rawText: rawText.slice(0, 12000),
-                            ocrUsed,
-                            name: extracted.name ?? null,
-                            email: extracted.email ?? null,
-                            phone: extracted.phone ?? null,
-                            skills: extracted.skills ?? [],
-                            experience: extracted.experience ?? [],
-                            education: extracted.education ?? [],
-                            summary: extracted.summary ?? null
-                        };
-                    }
+                    const created = await Candidate.create({
+                        userId,
+                        fileId,
+                        fileName: originalName,
+                        rawText: rawText.slice(0, 12000),
+                        ocrUsed,
+                        extractionFailed,
+                        version,
+                        parentId,
+                        name: extracted.name ?? null,
+                        email: extracted.email ?? null,
+                        phone: extracted.phone ?? null,
+                        skills: extracted.skills ?? [],
+                        experience: extracted.experience ?? [],
+                        education: extracted.education ?? [],
+                        summary: extracted.summary ?? null,
+                    });
+                    const candidate = created.toObject();
 
                     result.success = true;
                     result.candidate = candidate;

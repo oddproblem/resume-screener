@@ -34,20 +34,20 @@ function PageTitleHandler() {
   useEffect(() => {
     switch (location.pathname) {
       case '/':
-        document.title = 'Unthinkable | Enterprise HR Resume Screener & Fit Platform';
+        document.title = 'HRez | AI Resume Screening & Candidate Outreach';
         break;
 
       case '/history':
-        document.title = 'Candidate Repository | Unthinkable Screener';
+        document.title = 'Candidate Repository | HRez';
         break;
       case '/admin':
-        document.title = 'Admin | Unthinkable Screener';
+        document.title = 'Admin | HRez';
         break;
       case '/privacy':
-        document.title = 'Privacy | Unthinkable Screener';
+        document.title = 'Privacy | HRez';
         break;
       default:
-        document.title = '404 Not Found | Unthinkable Screener';
+        document.title = '404 Not Found | HRez';
     }
   }, [location]);
 
@@ -81,10 +81,10 @@ function AppContent() {
       
       <footer className="app-footer">
         <div>
-          <strong>Unthinkable HR Resume Screener</strong> — Enterprise Candidate Fit & Shortlisting Platform
+          <strong>HRez</strong> — AI resume screening, candidate mailing & OSINT background checks
         </div>
         <div>
-          Google Gemini 2.5 Flash · Node.js · Tesseract OCR · React
+          OpenRouter LLMs · Node.js · Tesseract OCR · React
         </div>
         <div>
           This site uses one session cookie and records visitor IP and browser details.{' '}

@@ -4,11 +4,13 @@ const storage = multer.memoryStorage();
 
 const fileFilter = (_req, file, cb) => {
   const isPDF = file.mimetype === 'application/pdf';
-  const isTxt = file.mimetype === 'text/plain' || file.originalname.endsWith('.txt');
+  const isTxt = file.mimetype === 'text/plain' || /\.txt$/i.test(file.originalname);
   if (isPDF || isTxt) {
     cb(null, true);
   } else {
-    cb(new Error('Only PDF and plain-text (.txt) files are accepted'), false);
+    const err = new Error('Only PDF and plain-text (.txt) files are accepted');
+    err.status = 400;
+    cb(err, false);
   }
 };
 

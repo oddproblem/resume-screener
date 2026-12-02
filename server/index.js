@@ -14,6 +14,8 @@ import screeningRoutes from './routes/screening.js';
 import historyRoutes from './routes/history.js';
 import adminRoutes from './routes/admin.js';
 import visitRoutes from './routes/visit.js';
+import mailRoutes from './routes/mail.js';
+import osintRoutes from './routes/osint.js';
 import Candidate from './models/Candidate.js';
 import Visitor from './models/Visitor.js';
 import { visitor } from './middleware/visitor.js';
@@ -127,6 +129,13 @@ const uploadLimiters = [
     limiter({ windowMs: LLM_WINDOW, limit: 45, key: byIp, message: 'Upload limit reached for this network. Please wait a few minutes.' }),
 ];
 
+// Sending email and running OSINT checks hit third parties, so they get their own tighter caps
+const mailLimiter = limiter({ windowMs: LLM_WINDOW, limit: 5, message: 'Mail send limit reached (5 batches per 10 minutes).' });
+const osintLimiters = [
+    limiter({ windowMs: LLM_WINDOW, limit: 10, message: 'Background check limit reached (10 per 10 minutes). Please wait a few minutes.' }),
+    limiter({ windowMs: LLM_WINDOW, limit: 30, key: byIp, message: 'Background check limit reached for this network.' }),
+];
+
 app.use('/api/', apiLimiter);
 
 // ─── Routes ─────────────────────────────────────────────────────────────────
@@ -140,6 +149,10 @@ app.use('/api/screening/run', llmLimiters);
 app.use('/api/screening', screeningRoutes);
 app.use(['/api/history/compare', '/api/history/compare-direct'], llmLimiters);
 app.use('/api/history', historyRoutes);
+app.use('/api/mail/send', mailLimiter);
+app.use('/api/mail', mailRoutes);
+app.use('/api/osint', (req, res, next) => (req.method === 'POST' ? osintLimiters[0](req, res, () => osintLimiters[1](req, res, next)) : next()));
+app.use('/api/osint', osintRoutes);
 
 // Serve client static build in production and fallback to index.html for SPA routes
 if (process.env.NODE_ENV === 'production') {

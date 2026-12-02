@@ -13,6 +13,8 @@ const userSchema = new mongoose.Schema(
       default: 'recruiter',
     },
     company: { type: String, default: 'Enterprise HR' },
+    // Browser (visitor session) that created the profile; only it may resume the account
+    visitorId: { type: String, default: null },
   },
   { timestamps: true }
 );

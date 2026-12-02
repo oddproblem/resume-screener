@@ -75,7 +75,7 @@ export const SAMPLE_CANDIDATES = [
     _id: 'sample-1',
     fileName: 'alex_chen_senior_fullstack.pdf',
     name: 'Alex Chen',
-    email: 'alex.chen@devmail.io',
+    email: 'alex.chen@example.com',
     phone: '+1 (415) 890-1234',
     skills: ['React', 'TypeScript', 'Node.js', 'Express', 'PostgreSQL', 'MongoDB', 'Docker', 'AWS', 'GraphQL', 'Jest', 'Redis', 'TailwindCSS'],
     experience: [
@@ -101,13 +101,13 @@ export const SAMPLE_CANDIDATES = [
     ],
     summary: 'Seasoned full-stack engineer with 6+ years designing high-throughput web systems in React, Node.js, and cloud architectures.',
     ocrUsed: false,
-    rawText: 'Alex Chen\nalex.chen@devmail.io\nStaff Full-Stack Engineer with 6+ years experience in React, TypeScript, Node.js, PostgreSQL, AWS...',
+    rawText: 'Alex Chen\nalex.chen@example.com\nStaff Full-Stack Engineer with 6+ years experience in React, TypeScript, Node.js, PostgreSQL, AWS...',
   },
   {
     _id: 'sample-2',
     fileName: 'dr_sarah_patel_ai_specialist.pdf',
     name: 'Dr. Sarah Patel',
-    email: 'sarah.patel@ai-labs.org',
+    email: 'sarah.patel@example.org',
     phone: '+1 (650) 441-9876',
     skills: ['Python', 'PyTorch', 'Gemini API', 'LangChain', 'Vector DBs (Pinecone, Chroma)', 'RAG Pipelines', 'Transformers', 'FastAPI', 'Node.js', 'Docker', 'Kubernetes'],
     experience: [
@@ -133,13 +133,13 @@ export const SAMPLE_CANDIDATES = [
     ],
     summary: 'Lead AI & LLM Systems Engineer with deep expertise in production RAG systems, transformer architectures, and scalable agentic pipelines.',
     ocrUsed: false,
-    rawText: 'Dr. Sarah Patel\nsarah.patel@ai-labs.org\nLead Applied AI Engineer with Ph.D. from Stanford. Specialised in LLM agents, RAG, PyTorch...',
+    rawText: 'Dr. Sarah Patel\nsarah.patel@example.org\nLead Applied AI Engineer with Ph.D. from Stanford. Specialised in LLM agents, RAG, PyTorch...',
   },
   {
     _id: 'sample-3',
     fileName: 'marcus_vance_devops_scanned.pdf',
     name: 'Marcus Vance',
-    email: 'marcus.vance@cloudinfra.net',
+    email: 'marcus.vance@example.net',
     phone: '+1 (206) 778-9012',
     skills: ['Kubernetes', 'Terraform', 'AWS', 'GCP', 'Docker', 'CI/CD', 'GitHub Actions', 'ArgoCD', 'Prometheus', 'Grafana', 'Python', 'Bash'],
     experience: [
@@ -171,7 +171,7 @@ export const SAMPLE_CANDIDATES = [
     _id: 'sample-4',
     fileName: 'emily_zhao_junior_frontend.pdf',
     name: 'Emily Zhao',
-    email: 'emily.zhao@webdev.io',
+    email: 'emily.zhao@example.com',
     phone: '+1 (312) 555-0199',
     skills: ['HTML5', 'CSS3', 'JavaScript', 'React (Basics)', 'Git', 'Figma', 'Responsive Design'],
     experience: [
@@ -191,13 +191,13 @@ export const SAMPLE_CANDIDATES = [
     ],
     summary: 'Enthusiastic junior web developer with 1 year experience building frontend landing pages and UI components in HTML, CSS, and React.',
     ocrUsed: false,
-    rawText: 'Emily Zhao\nemily.zhao@webdev.io\nJunior Frontend Developer with 1 year agency experience...',
+    rawText: 'Emily Zhao\nemily.zhao@example.com\nJunior Frontend Developer with 1 year agency experience...',
   },
   {
     _id: 'sample-5',
     fileName: 'alexander_chen_alternate_profile.pdf',
     name: 'Alexander C. Chen',
-    email: 'al.chen.eng@gmail.com',
+    email: 'alexander.chen@example.com',
     phone: '+1 (415) 890-1234',
     skills: ['React', 'TypeScript', 'Node.js', 'Express', 'PostgreSQL', 'MongoDB', 'Docker', 'AWS', 'GraphQL', 'Redis'],
     experience: [
@@ -223,6 +223,6 @@ export const SAMPLE_CANDIDATES = [
     ],
     summary: 'Full-stack software engineer with 6+ years designing web systems using React, Node.js, and cloud architectures.',
     ocrUsed: false,
-    rawText: 'Alexander C. Chen\nal.chen.eng@gmail.com\nStaff Full-Stack Software Engineer with 6+ years experience in React, TypeScript, Node.js...',
+    rawText: 'Alexander C. Chen\nalexander.chen@example.com\nStaff Full-Stack Software Engineer with 6+ years experience in React, TypeScript, Node.js...',
   },
 ];
