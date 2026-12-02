@@ -62,7 +62,7 @@ function AppContent() {
       <PageTitleHandler />
       <PageViewTracker />
       <Navbar />
-      <RoleModal isOpen={isRoleModalOpen} onClose={() => setIsRoleModalOpen(false)} />
+      {isRoleModalOpen && <RoleModal isOpen onClose={() => setIsRoleModalOpen(false)} />}
       <div style={{ flex: 1 }}>
         <Suspense fallback={
           <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

@@ -135,6 +135,36 @@ function renderHtml({ bodyText, kind, company }) {
 </body></html>`;
 }
 
+/** Send a 6-digit sign-in code to a recruiter. */
+export async function sendOtpEmail(to, code) {
+  const cfg = mailConfig();
+  const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
+  const html = `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f4f4f7;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2937;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7;padding:32px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#ffffff;border-radius:16px;overflow:hidden;">
+        <tr><td style="background:#6366F1;background-image:linear-gradient(135deg,#A855F7,#6366F1 50%,#06B6D4);padding:20px 28px;">
+          <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">HRez</span>
+        </td></tr>
+        <tr><td style="padding:28px;">
+          <p style="margin:0 0 8px 0;font-size:15px;">Your sign-in code is:</p>
+          <p style="margin:0 0 20px 0;font-size:34px;font-weight:800;letter-spacing:6px;color:#4F46E5;">${spaced}</p>
+          <p style="margin:0;font-size:13px;color:#6b7280;line-height:1.6;">It expires in 10 minutes. If you didn't try to sign in to HRez, you can ignore this email.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  await getTransporter().sendMail({
+    from: { name: 'HRez', address: cfg.user },
+    to,
+    subject: `${spaced} is your HRez sign-in code`,
+    text: `Your HRez sign-in code is ${spaced}. It expires in 10 minutes. If you didn't try to sign in, ignore this email.`,
+    html,
+  });
+}
+
 /**
  * Send one candidate email.
  * @param {{ to: string, subject: string, bodyText: string, kind: 'selected'|'rejected', company: string, senderName: string, replyTo?: string }} msg

@@ -15,10 +15,22 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const signup = async (name, email, company = 'Enterprise HR') => {
-    const { data } = await api.post('/auth/signup', { name, email, role: 'recruiter', company });
+  // Email one-time-code sign-in: step 1 sends the code, step 2 verifies it and starts the session
+  const requestOtp = async ({ email, name, company }) => {
+    const { data } = await api.post('/auth/otp/request', { email, name, company });
+    return data;
+  };
+
+  const verifyOtp = async (email, code) => {
+    const { data } = await api.post('/auth/otp/verify', { email, code });
     setUser(data.user);
     setRoleState('recruiter');
+    return data;
+  };
+
+  const updateProfile = async ({ name, company }) => {
+    const { data } = await api.patch('/auth/profile', { name, company });
+    setUser(data.user);
     return data.user;
   };
 
@@ -44,7 +56,9 @@ export function AuthProvider({ children }) {
         user,
         setUser,
         role: 'recruiter',
-        signup,
+        requestOtp,
+        verifyOtp,
+        updateProfile,
         testLogin,
         logout,
         loading: user === undefined,

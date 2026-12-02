@@ -16,6 +16,22 @@ export async function deleteCandidateCascade(candidate) {
 }
 
 /**
+ * Move everything one owner created to another, e.g. a guest's candidates into the account
+ * they just signed in to. IDs don't change, so screening results and mail logs stay linked.
+ */
+export async function transferOwnerData(fromOwnerId, toOwnerId) {
+  const from = String(fromOwnerId);
+  const to = String(toOwnerId);
+  const [cands, jobs] = await Promise.all([
+    Candidate.updateMany({ userId: from }, { $set: { userId: to } }),
+    Job.updateMany({ userId: from }, { $set: { userId: to } }),
+    BackgroundCheck.updateMany({ ownerId: from }, { $set: { ownerId: to } }),
+    MailLog.updateMany({ ownerId: from }, { $set: { ownerId: to } }),
+  ]);
+  return { candidates: cands.modifiedCount, jobs: jobs.modifiedCount };
+}
+
+/**
  * Delete everything owned by one visitor: candidates, their GridFS files, jobs and screening results.
  * @param {string} ownerId - visitor ID (stored in the `userId` field of Candidate/Job)
  */
