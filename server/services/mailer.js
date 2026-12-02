@@ -1,8 +1,11 @@
 import nodemailer from 'nodemailer';
 
 /**
- * Gmail SMTP mailer. Needs GMAIL_USER and GMAIL_APP_PASSWORD (a Google App Password,
- * not the account password: Google Account → Security → 2-Step Verification → App passwords).
+ * Two ways to send:
+ *  - Brevo HTTP API (BREVO_API_KEY): works on hosts that block SMTP ports, e.g. Render's free plan.
+ *    The sender address (MAIL_FROM_EMAIL, or GMAIL_USER) must be a verified sender in Brevo.
+ *  - Gmail SMTP (GMAIL_USER + GMAIL_APP_PASSWORD, a Google App Password): fine locally or on paid hosts.
+ * When both are set, Brevo wins.
  */
 
 let transporter = null;
@@ -10,31 +13,88 @@ let transporter = null;
 export function mailConfig() {
   const user = (process.env.GMAIL_USER || '').trim();
   const pass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  const fromEmail = (process.env.MAIL_FROM_EMAIL || user).trim();
+  const provider = brevoKey && fromEmail ? 'brevo' : user && pass ? 'gmail' : null;
   return {
-    configured: Boolean(user && pass),
+    configured: Boolean(provider),
+    provider,
     user,
     pass,
+    brevoKey,
+    fromEmail: provider === 'gmail' ? user : fromEmail,
     fromName: (process.env.MAIL_FROM_NAME || 'HRez Recruiting').trim(),
     dailyLimit: Math.max(1, parseInt(process.env.MAIL_DAILY_LIMIT_PER_VISITOR, 10) || 100),
   };
 }
 
-function getTransporter() {
-  const cfg = mailConfig();
-  if (!cfg.configured) {
-    const err = new Error('Email is not configured on the server (set GMAIL_USER and GMAIL_APP_PASSWORD).');
-    err.status = 503;
-    throw err;
-  }
+function notConfigured() {
+  const err = new Error('Email is not configured on the server (set BREVO_API_KEY + MAIL_FROM_EMAIL, or GMAIL_USER + GMAIL_APP_PASSWORD).');
+  err.status = 503;
+  return err;
+}
+
+function getTransporter(cfg) {
   if (!transporter) {
     transporter = nodemailer.createTransport({
       service: 'gmail',
       pool: true,
       maxConnections: 2,
+      // Fail fast instead of hanging when the host blocks SMTP
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       auth: { user: cfg.user, pass: cfg.pass },
     });
   }
   return transporter;
+}
+
+/** Send one message with whichever provider is configured. Returns a message id. */
+async function deliver({ fromName, to, replyTo, subject, text, html }) {
+  const cfg = mailConfig();
+  if (!cfg.configured) throw notConfigured();
+
+  if (cfg.provider === 'brevo') {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': cfg.brevoKey, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: fromName, email: cfg.fromEmail },
+        to: [{ email: to }],
+        ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+        subject,
+        textContent: text,
+        htmlContent: html,
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      console.error('[mail] Brevo error', res.status, data?.code, data?.message);
+      throw new Error(`Brevo rejected the email (${res.status}${data?.message ? `: ${data.message}` : ''})`);
+    }
+    return data.messageId || null;
+  }
+
+  try {
+    const info = await getTransporter(cfg).sendMail({
+      from: { name: fromName, address: cfg.user },
+      to,
+      replyTo: replyTo || undefined,
+      subject,
+      text,
+      html,
+    });
+    return info.messageId;
+  } catch (err) {
+    console.error('[mail] Gmail SMTP error', err.code || '', err.message);
+    if (['ETIMEDOUT', 'ESOCKET', 'ECONNECTION', 'ENETUNREACH'].includes(err.code)) {
+      throw new Error('Could not reach Gmail SMTP. The host may block SMTP ports (Render free plan does); use BREVO_API_KEY instead.');
+    }
+    if (err.code === 'EAUTH') throw new Error('Gmail rejected the login. Check GMAIL_USER and that GMAIL_APP_PASSWORD is an App Password.');
+    throw err;
+  }
 }
 
 // ─── Recipient checks ────────────────────────────────────────────────────────
@@ -137,7 +197,6 @@ function renderHtml({ bodyText, kind, company }) {
 
 /** Send a 6-digit sign-in code to a recruiter. */
 export async function sendOtpEmail(to, code) {
-  const cfg = mailConfig();
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
   const html = `<!doctype html>
 <html><body style="margin:0;padding:0;background:#f4f4f7;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2937;">
@@ -156,8 +215,8 @@ export async function sendOtpEmail(to, code) {
     </td></tr>
   </table>
 </body></html>`;
-  await getTransporter().sendMail({
-    from: { name: 'HRez', address: cfg.user },
+  await deliver({
+    fromName: 'HRez',
     to,
     subject: `${spaced} is your HRez sign-in code`,
     text: `Your HRez sign-in code is ${spaced}. It expires in 10 minutes. If you didn't try to sign in, ignore this email.`,
@@ -172,13 +231,12 @@ export async function sendOtpEmail(to, code) {
 export async function sendCandidateEmail({ to, subject, bodyText, kind, company, senderName, replyTo }) {
   const cfg = mailConfig();
   const fromName = (senderName ? `${senderName} · ${company || cfg.fromName}` : cfg.fromName).replace(/["<>\r\n]/g, '');
-  const info = await getTransporter().sendMail({
-    from: { name: fromName.slice(0, 120), address: cfg.user },
+  return deliver({
+    fromName: fromName.slice(0, 120),
     to,
     replyTo: replyTo || undefined,
     subject: subject.replace(/[\r\n]+/g, ' ').slice(0, 200),
     text: bodyText,
     html: renderHtml({ bodyText, kind, company }),
   });
-  return info.messageId;
 }

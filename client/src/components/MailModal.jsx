@@ -130,7 +130,7 @@ export default function MailModal({ onClose }) {
           <div className="mail-alert mail-alert-warn">
             <AlertTriangle size={16} style={{ flexShrink: 0 }} />
             <div>
-              <strong>Email isn't set up on the server yet.</strong> Add <code>GMAIL_USER</code> and <code>GMAIL_APP_PASSWORD</code> (a Google App Password) to <code>server/.env</code> and restart the server. You can still preview the emails here.
+              <strong>Email isn't set up on the server yet.</strong> Set <code>BREVO_API_KEY</code> + <code>MAIL_FROM_EMAIL</code> (or <code>GMAIL_USER</code> + <code>GMAIL_APP_PASSWORD</code>) on the server and restart it. You can still preview the emails here.
             </div>
           </div>
         )}

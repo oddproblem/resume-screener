@@ -75,7 +75,7 @@ router.post('/send', async (req, res) => {
     }
     const cfg = mailConfig();
     if (!cfg.configured) {
-      return res.status(503).json({ error: 'Email is not configured on the server. Add GMAIL_USER and GMAIL_APP_PASSWORD to server/.env and restart.' });
+      return res.status(503).json({ error: 'Email is not configured on the server. Set BREVO_API_KEY + MAIL_FROM_EMAIL (or GMAIL_USER + GMAIL_APP_PASSWORD) and restart.' });
     }
 
     const selectedIds = [...new Set(validIds(req.body?.selectedIds))];
