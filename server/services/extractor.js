@@ -130,6 +130,6 @@ export async function extractResumeData(resumeText, fileName = '') {
     };
   } catch (err) {
     console.warn(`[extractor] AI extraction fallback for ${fileName}:`, err.message);
-    return fallback;
+    return { ...fallback, aiFailed: true };
   }
 }

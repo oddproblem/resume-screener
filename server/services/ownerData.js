@@ -1,6 +1,8 @@
 import Candidate from '../models/Candidate.js';
 import Job from '../models/Job.js';
 import ScreeningResult from '../models/ScreeningResult.js';
+import BackgroundCheck from '../models/BackgroundCheck.js';
+import MailLog from '../models/MailLog.js';
 import { deleteFromGridFS } from '../config/gridfs.js';
 
 /**
@@ -9,6 +11,7 @@ import { deleteFromGridFS } from '../config/gridfs.js';
 export async function deleteCandidateCascade(candidate) {
   if (candidate.fileId) await deleteFromGridFS(candidate.fileId);
   await ScreeningResult.deleteMany({ candidateId: candidate._id });
+  await BackgroundCheck.deleteMany({ candidateId: candidate._id });
   await Candidate.deleteOne({ _id: candidate._id });
 }
 
@@ -33,6 +36,12 @@ export async function deleteOwnerData(ownerId) {
         { jobId: { $in: jobs.map((j) => j._id) } },
       ],
     }),
+  ]);
+
+  // Mail logs are kept (they back the daily send cap) but lose their candidate link on purge
+  await Promise.all([
+    BackgroundCheck.deleteMany({ ownerId: String(ownerId) }),
+    MailLog.updateMany({ ownerId: String(ownerId) }, { $set: { email: '[deleted]' } }),
   ]);
 
   return {

@@ -1,0 +1,154 @@
+import nodemailer from 'nodemailer';
+
+/**
+ * Gmail SMTP mailer. Needs GMAIL_USER and GMAIL_APP_PASSWORD (a Google App Password,
+ * not the account password: Google Account → Security → 2-Step Verification → App passwords).
+ */
+
+let transporter = null;
+
+export function mailConfig() {
+  const user = (process.env.GMAIL_USER || '').trim();
+  const pass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  return {
+    configured: Boolean(user && pass),
+    user,
+    pass,
+    fromName: (process.env.MAIL_FROM_NAME || 'HRez Recruiting').trim(),
+    dailyLimit: Math.max(1, parseInt(process.env.MAIL_DAILY_LIMIT_PER_VISITOR, 10) || 100),
+  };
+}
+
+function getTransporter() {
+  const cfg = mailConfig();
+  if (!cfg.configured) {
+    const err = new Error('Email is not configured on the server (set GMAIL_USER and GMAIL_APP_PASSWORD).');
+    err.status = 503;
+    throw err;
+  }
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      service: 'gmail',
+      pool: true,
+      maxConnections: 2,
+      auth: { user: cfg.user, pass: cfg.pass },
+    });
+  }
+  return transporter;
+}
+
+// ─── Recipient checks ────────────────────────────────────────────────────────
+
+const EMAIL_RE = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+
+// Reserved / documentation domains, plus the addresses the built-in samples used before they
+// were moved to example.com. Samples stored by older versions still carry these.
+const RESERVED_TLDS = ['example', 'test', 'invalid', 'localhost', 'local'];
+const RESERVED_DOMAINS = ['example.com', 'example.org', 'example.net'];
+const LEGACY_SAMPLE_EMAILS = new Set([
+  'alex.chen@devmail.io',
+  'sarah.patel@ai-labs.org',
+  'marcus.vance@cloudinfra.net',
+  'emily.zhao@webdev.io',
+  'al.chen.eng@gmail.com',
+]);
+
+/** @returns {null | string} reason the address can't be mailed, or null when it's fine */
+export function recipientProblem(email) {
+  if (!email) return 'No email address found in the resume';
+  const addr = String(email).trim().toLowerCase();
+  if (addr.length > 254 || !EMAIL_RE.test(addr)) return 'Email address looks invalid';
+  if (LEGACY_SAMPLE_EMAILS.has(addr)) return 'Sample candidate (not a real person)';
+  const domain = addr.split('@')[1];
+  const tld = domain.split('.').pop();
+  if (RESERVED_DOMAINS.includes(domain) || RESERVED_TLDS.includes(tld)) return 'Sample / placeholder address';
+  return null;
+}
+
+// ─── Templates ───────────────────────────────────────────────────────────────
+
+export const DEFAULT_TEMPLATES = {
+  selected: {
+    subject: 'Good news: you have moved to the next round for {{role}}',
+    body: `Hi {{name}},
+
+Thank you for applying for the {{role}} position at {{company}}. We enjoyed reviewing your profile and are happy to let you know that you have been shortlisted for the next round of our hiring process.
+
+Our team will reach out shortly with the details and scheduling options for the next step. In the meantime, feel free to reply to this email if you have any questions.
+
+Congratulations, and we look forward to speaking with you!
+
+Best regards,
+{{sender}}
+{{company}}`,
+  },
+  rejected: {
+    subject: 'Update on your application for {{role}}',
+    body: `Hi {{name}},
+
+Thank you for your interest in the {{role}} position at {{company}} and for the time you put into your application.
+
+After careful review, we regret to inform you that we will not be moving forward with your application at this time. This was a difficult decision given the number of strong applicants.
+
+We will keep your profile on file and may reach out if a role that better matches your experience opens up. We wish you every success in your job search.
+
+Kind regards,
+{{sender}}
+{{company}}`,
+  },
+};
+
+const escapeHtml = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Replace {{name}}, {{role}}, {{company}}, {{sender}} (unknown placeholders are left as they are). */
+export function fillTemplate(text, vars) {
+  return String(text || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (m, key) => (key in vars ? String(vars[key] ?? '') : m));
+}
+
+function renderHtml({ bodyText, kind, company }) {
+  const accent = kind === 'selected' ? '#10B981' : '#6366F1';
+  const label = kind === 'selected' ? 'Next round' : 'Application update';
+  const paragraphs = escapeHtml(bodyText)
+    .split(/\n{2,}/)
+    .map((p) => `<p style="margin:0 0 16px 0;line-height:1.6;">${p.replace(/\n/g, '<br>')}</p>`)
+    .join('');
+
+  return `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f4f4f7;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2937;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7;padding:32px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;">
+        <tr><td style="background:#6366F1;background-image:linear-gradient(135deg,#A855F7,#6366F1 50%,#06B6D4);padding:22px 28px;">
+          <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">${escapeHtml(company || 'HRez')}</span>
+        </td></tr>
+        <tr><td style="padding:28px 28px 8px 28px;">
+          <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:${accent}1a;color:${accent};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">${label}</span>
+        </td></tr>
+        <tr><td style="padding:12px 28px 12px 28px;font-size:15px;">${paragraphs}</td></tr>
+        <tr><td style="padding:16px 28px 24px 28px;border-top:1px solid #eef0f3;font-size:12px;color:#9ca3af;">
+          Sent with HRez on behalf of ${escapeHtml(company || 'the hiring team')}.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+}
+
+/**
+ * Send one candidate email.
+ * @param {{ to: string, subject: string, bodyText: string, kind: 'selected'|'rejected', company: string, senderName: string, replyTo?: string }} msg
+ */
+export async function sendCandidateEmail({ to, subject, bodyText, kind, company, senderName, replyTo }) {
+  const cfg = mailConfig();
+  const fromName = (senderName ? `${senderName} · ${company || cfg.fromName}` : cfg.fromName).replace(/["<>\r\n]/g, '');
+  const info = await getTransporter().sendMail({
+    from: { name: fromName.slice(0, 120), address: cfg.user },
+    to,
+    replyTo: replyTo || undefined,
+    subject: subject.replace(/[\r\n]+/g, ' ').slice(0, 200),
+    text: bodyText,
+    html: renderHtml({ bodyText, kind, company }),
+  });
+  return info.messageId;
+}

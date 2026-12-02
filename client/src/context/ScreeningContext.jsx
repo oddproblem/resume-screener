@@ -1,9 +1,12 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, useCallback } from 'react';
 import { JOB_PRESETS, SAMPLE_CANDIDATES } from '../data/presets';
 import api from '../api/client';
 import { detectDuplicates } from '../utils/similarityEngine';
 
 const ScreeningContext = createContext(null);
+
+/** True for candidates stored on the server (Mongo ObjectId); only those can be mailed or checked. */
+export const isStoredId = (id) => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id);
 
 export function ScreeningProvider({ children }) {
   // Step 1: Job Description
@@ -29,6 +32,32 @@ export function ScreeningProvider({ children }) {
   const [minScore, setMinScore] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [duplicateMap, setDuplicateMap] = useState(new Map());
+
+  // Step 4: Outreach — candidates picked for the next round, last mail sent per candidate,
+  // and OSINT reports (all keyed by stored candidate ID)
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [mailStatus, setMailStatus] = useState({});
+  const [osintReports, setOsintReports] = useState({});
+
+  const toggleSelected = useCallback((id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const refreshMailStatus = useCallback(async (ids) => {
+    const stored = (ids || []).filter(isStoredId);
+    if (!stored.length) return;
+    try {
+      const { data } = await api.post('/api/mail/status', { candidateIds: stored });
+      setMailStatus((prev) => ({ ...prev, ...(data.status || {}) }));
+    } catch (e) {
+      console.warn('Mail status:', e.message);
+    }
+  }, []);
 
   // Handle Preset Selection
   const handlePresetSelect = (presetId) => {
@@ -143,28 +172,36 @@ export function ScreeningProvider({ children }) {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      const extractedCandidates = (data.results || [])
-        .filter((r) => r.success && r.candidate)
-        .map((r) => r.candidate);
+      const rows = data.results || [];
+      const extractedCandidates = rows.filter((r) => r.success && r.candidate).map((r) => r.candidate);
+      const failed = rows.filter((r) => !r.success);
 
       if (extractedCandidates.length > 0) {
         setCandidates((prev) => [...extractedCandidates, ...prev]);
-      } else {
-        throw new Error('No readable candidate records returned');
+      }
+      if (failed.length > 0) {
+        setUploadError(
+          `Could not read ${failed.length} file${failed.length > 1 ? 's' : ''}: ` +
+          failed.map((r) => `${r.fileName}${r.error ? ` (${r.error})` : ''}`).join(', ')
+        );
       }
     } catch (err) {
-      console.warn('Using client-side structured resume parser:', err.message);
+      // Server unreachable: plain-text files can still be parsed in the browser.
+      // PDFs are binary, so reading them as text would only produce garbage profiles.
+      const message = err.response?.data?.error || err.message;
+      const textFiles = files.filter((f) => /\.txt$/i.test(f.name) || f.type === 'text/plain');
+      const skipped = files.length - textFiles.length;
       const newItems = [];
-      for (const file of files) {
-        let text = '';
-        try {
-          text = await file.text();
-        } catch {
-          text = '';
-        }
-        newItems.push(parseCandidateLocally(text, file.name));
+      for (const file of textFiles) {
+        const text = await file.text().catch(() => '');
+        if (text.trim()) newItems.push(parseCandidateLocally(text, file.name));
       }
-      setCandidates((prev) => [...newItems, ...prev]);
+      if (newItems.length) setCandidates((prev) => [...newItems, ...prev]);
+      setUploadError(
+        `Upload failed: ${message}.` +
+        (newItems.length ? ` Parsed ${newItems.length} text file(s) locally (not saved, cannot be mailed).` : '') +
+        (skipped ? ` ${skipped} PDF(s) need the server and were skipped.` : '')
+      );
     } finally {
       setIsUploading(false);
     }
@@ -202,7 +239,6 @@ export function ScreeningProvider({ children }) {
 
       // Candidates already stored on the server are sent as IDs only (no resume text);
       // the rest (built-in samples, locally parsed files) are sent inline and saved on first run.
-      const isStoredId = (id) => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id);
       const candidateIds = candidates.filter((c) => isStoredId(c._id)).map((c) => c._id);
       const inlineCandidates = candidates
         .filter((c) => !isStoredId(c._id))
@@ -229,6 +265,10 @@ export function ScreeningProvider({ children }) {
         }
       } catch (backendErr) {
         console.warn('Direct screening API fallback:', backendErr.message);
+        setScreeningError(
+          `AI scoring was unavailable (${backendErr.response?.data?.error || backendErr.message}). ` +
+          'Scores below are offline keyword estimates.'
+        );
       }
 
       setScreeningProgress(90);
@@ -245,13 +285,9 @@ export function ScreeningProvider({ children }) {
       ];
 
       const finalResults = candidates.map((c) => {
-        const backendMatch = screeningData?.find(
-          (sd) =>
-            sd.candidate?.clientId === c._id ||
-            sd.candidate?._id === c._id ||
-            sd.candidate?.fileName === c.fileName ||
-            sd.candidate?.name === c.name
-        );
+        const backendMatch =
+          screeningData?.find((sd) => sd.candidate?.clientId === c._id || String(sd.candidate?._id) === c._id) ||
+          screeningData?.find((sd) => c.fileName && sd.candidate?.fileName === c.fileName);
 
         if (backendMatch && backendMatch.result && typeof backendMatch.result.score === 'number') {
           return {
@@ -413,12 +449,15 @@ export function ScreeningProvider({ children }) {
             strengths,
             gaps,
             justification,
+            fallback: true,
           },
         };
       });
 
       finalResults.sort((a, b) => (b.result?.score ?? 0) - (a.result?.score ?? 0));
       setResults(finalResults);
+      setSelectedIds(new Set());
+      refreshMailStatus(finalResults.map((r) => String(r.candidate._id)));
 
       const allCandidates = finalResults.map(r => r.candidate);
       const dupes = detectDuplicates(allCandidates);
@@ -448,6 +487,9 @@ export function ScreeningProvider({ children }) {
     setResults(null);
     setDuplicateMap(new Map());
     setSavedJobId(null);
+    setSelectedIds(new Set());
+    setMailStatus({});
+    setOsintReports({});
   };
 
   const value = {
@@ -478,6 +520,14 @@ export function ScreeningProvider({ children }) {
     setSearchQuery,
     duplicateMap,
     clearDatabase,
+    selectedIds,
+    setSelectedIds,
+    toggleSelected,
+    mailStatus,
+    setMailStatus,
+    refreshMailStatus,
+    osintReports,
+    setOsintReports,
   };
 
   return (

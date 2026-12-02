@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Building2, X, ShieldCheck, Mail, User, Sparkles } from 'lucide-react';
+import { Building2, X, Sparkles } from 'lucide-react';
 
 export default function RoleModal({ isOpen, onClose }) {
   const { signup, testLogin, user } = useAuth();
@@ -8,19 +8,21 @@ export default function RoleModal({ isOpen, onClose }) {
   const [email, setEmail] = useState(user?.email || '');
   const [company, setCompany] = useState('Enterprise Talent Team');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState(null);
 
   if (!isOpen) return null;
 
   const handleSave = async (e) => {
     e?.preventDefault();
     setIsSubmitting(true);
+    setError(null);
     try {
       if (email.trim() && name.trim()) {
         await signup(name, email, company);
       }
       onClose();
     } catch (err) {
-      console.error(err);
+      setError(err.response?.data?.error || err.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -28,11 +30,12 @@ export default function RoleModal({ isOpen, onClose }) {
 
   const handleQuickDemo = async () => {
     setIsSubmitting(true);
+    setError(null);
     try {
       await testLogin();
       onClose();
     } catch (err) {
-      console.error(err);
+      setError(err.response?.data?.error || err.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -172,11 +175,17 @@ export default function RoleModal({ isOpen, onClose }) {
                 className="input"
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
-                placeholder="Unthinkable Solutions"
+                placeholder="Acme Talent Team"
                 style={{ padding: '10px 14px', fontSize: 14 }}
               />
             </div>
           </div>
+
+          {error && (
+            <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', background: '#fce8e8', color: '#8b1a1a', borderRadius: 10, fontSize: 13 }}>
+              {error}
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <button

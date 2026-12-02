@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CheckCircle2, XCircle, FileText, Building, GraduationCap, Briefcase, AlertTriangle } from 'lucide-react';
+import { CheckCircle2, XCircle, Briefcase, AlertTriangle, Radar, MailCheck, MailX, Check } from 'lucide-react';
+import OsintPanel from './OsintPanel';
 
 const VERDICT_MAP = {
   'Strongly Recommended': { cls: 'badge-strong', label: 'Strongly Recommended', bg: '#e6f4ed', color: '#0a6640' },
@@ -43,15 +44,25 @@ export function ScoreRing({ score }) {
   );
 }
 
-export default function CandidateCard({ candidate, result, rank, duplicates = [] }) {
+export default function CandidateCard({
+  candidate,
+  result,
+  rank,
+  duplicates = [],
+  selectable = false,
+  selected = false,
+  onToggleSelect,
+  mailInfo = null,
+}) {
   const verdictKey = result?.verdict || 'Maybe';
   const verdict = VERDICT_MAP[verdictKey] || VERDICT_MAP['Maybe'];
   const [showDuplicates, setShowDuplicates] = useState(false);
   const hasDuplicates = duplicates.length > 0;
+  const [showOsint, setShowOsint] = useState(false);
 
   return (
     <div
-      className="candidate-card"
+      className={`candidate-card ${selected ? 'candidate-card-selected' : ''}`}
       id={`candidate-${candidate._id || candidate.fileName}`}
       style={{
         border: '1px solid var(--border)',
@@ -65,7 +76,19 @@ export default function CandidateCard({ candidate, result, rank, duplicates = []
     >
       {/* Header */}
       <div className="candidate-card-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, minWidth: 0 }}>
+          <button
+            type="button"
+            className={`select-check ${selected ? 'checked' : ''}`}
+            role="checkbox"
+            aria-checked={selected}
+            aria-label={`Move ${candidate.name || 'candidate'} to the next round`}
+            disabled={!selectable}
+            onClick={onToggleSelect}
+            title={selectable ? (selected ? 'Selected for the next round' : 'Select for the next round') : 'Only candidates saved on the server can be emailed'}
+          >
+            {selected && <Check size={16} strokeWidth={3} />}
+          </button>
           <div style={{
             width: 36, height: 36, borderRadius: '50%',
             background: rank === 1 ? '#0a0a0a' : '#f0f0f0',
@@ -92,18 +115,13 @@ export default function CandidateCard({ candidate, result, rank, duplicates = []
           </div>
         </div>
 
-        {/* Score ring */}
-        {result && <ScoreRing score={result.score} />}
-
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
         {/* Duplicate Warning Badge */}
         {hasDuplicates && (
           <button
             onClick={(e) => { e.stopPropagation(); setShowDuplicates(!showDuplicates); }}
             title={`Potential duplicate detected — ${duplicates.length} similar profile(s)`}
             style={{
-              position: 'absolute',
-              top: 16,
-              right: 16,
               background: '#fff3cd',
               border: '2px solid #ffc107',
               borderRadius: 12,
@@ -117,13 +135,16 @@ export default function CandidateCard({ candidate, result, rank, duplicates = []
               color: '#856404',
               transition: 'all 0.2s ease',
               boxShadow: showDuplicates ? '0 0 0 3px rgba(255,193,7,0.3)' : 'none',
-              zIndex: 2,
             }}
           >
             <AlertTriangle size={14} />
             {duplicates.length} Similar
           </button>
         )}
+
+        {/* Score ring */}
+        {result && <ScoreRing score={result.score} />}
+        </div>
       </div>
 
       {/* Verdict & Summary */}
@@ -135,6 +156,20 @@ export default function CandidateCard({ candidate, result, rank, duplicates = []
           <span style={{ fontSize: 13, color: 'var(--gray-500)' }}>
             Fit Score: <strong style={{ color: SCORE_COLOR(result.score) }}>{result.score}/10</strong>
           </span>
+          {result.fallback && (
+            <span className="osint-pill osint-pill-warn" title="The AI model was unavailable, so this score is a keyword-based estimate">
+              Offline estimate
+            </span>
+          )}
+          {mailInfo && (
+            <span
+              className={`osint-pill ${mailInfo.status === 'failed' ? 'osint-pill-bad' : mailInfo.kind === 'selected' ? 'osint-pill-good' : 'osint-pill-muted'}`}
+              title={mailInfo.at ? `Emailed ${new Date(mailInfo.at).toLocaleString()}` : undefined}
+            >
+              {mailInfo.status === 'failed' ? <MailX size={12} /> : <MailCheck size={12} />}
+              {mailInfo.status === 'failed' ? 'Email failed' : mailInfo.kind === 'selected' ? 'Next-round email sent' : 'Regret email sent'}
+            </span>
+          )}
         </div>
       )}
 
@@ -227,11 +262,25 @@ export default function CandidateCard({ candidate, result, rank, duplicates = []
           border: '1px solid var(--border)'
         }}>
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gray-500)', marginBottom: 6 }}>
-            Gemini Recruiter Evaluation Justification
+            AI Recruiter Evaluation Justification
           </div>
           "{result.justification}"
         </div>
       )}
+
+      {/* OSINT background check */}
+      <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end' }}>
+        <button
+          type="button"
+          className={`btn btn-sm ${showOsint ? 'btn-secondary' : 'btn-ghost'}`}
+          onClick={() => setShowOsint((v) => !v)}
+          disabled={!selectable}
+          title={selectable ? 'Check public sources: resume links, GitHub, email, usernames' : 'Only candidates saved on the server can be checked'}
+        >
+          <Radar size={14} /> {showOsint ? 'Hide background check' : 'Background check'}
+        </button>
+      </div>
+      {showOsint && selectable && <OsintPanel candidateId={String(candidate._id)} />}
 
       {/* Duplicate / Similar Profile Detail Panel */}
       {hasDuplicates && showDuplicates && (

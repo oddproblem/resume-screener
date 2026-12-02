@@ -1,4 +1,6 @@
-# Resume Screener
+<p align="center"><img src="client/public/favicon.svg" width="88" alt="HRez logo"></p>
+
+# HRez
 
 A self-hosted recruitment tool that handles the tedious parts of screening: pull in PDF/TXT resumes, let the AI extract structured data, paste a job description, and get a scored shortlist in seconds. Built because manually reading 50 resumes for a single role is a waste of everyone's time.
 
@@ -9,7 +11,9 @@ A self-hosted recruitment tool that handles the tedious parts of screening: pull
 
 ## What it does
 
-Upload a batch of resumes → the server extracts text (with OCR fallback for scanned PDFs) → Gemini Flash parses each one into a structured profile → paste a job description and hit Score → every candidate gets a 1–10 fit score with strengths, gaps, and a recruiter-style justification.
+Upload a batch of resumes → the server extracts text (with OCR fallback for scanned PDFs) → the LLM parses each one into a structured profile → paste a job description and hit Score → every candidate gets a 1–10 fit score with strengths, gaps, and a recruiter-style justification.
+
+Once candidates are scored, tick the ones moving forward and hit **MAIL**: the selected candidates get a "moved to the next round" email and everyone else gets a polite regret email, sent through Gmail to the address extracted from each resume. Each card also has a **Background check** button that runs an OSINT pass over public sources (see below).
 
 Logged-in recruiters get persistent storage via MongoDB + GridFS. Guest mode works fine without an account — data just doesn't carry over between sessions.
 
@@ -66,8 +70,8 @@ Logged-in recruiters get persistent storage via MongoDB + GridFS. Guest mode wor
 ┌─────────────────┐      ┌────────────────────────────────────┐
 │  MongoDB Atlas  │      │          OpenRouter API             │
 │                 │      │                                     │
-│  candidates     │      │  Primary:  gemini-2.5-flash         │
-│  jobs           │      │  Fallback: gemini-2.5-flash-lite    │
+│  candidates     │      │  Primary:  claude-haiku-5.5         │
+│  jobs           │      │  Fallback: gemini-3.1-flash-lite    │
 │  screenings     │      │           gpt-4o-mini               │
 │  sessions       │      │           openrouter/free           │
 │  GridFS (PDFs)  │      └────────────────────────────────────┘
@@ -89,8 +93,8 @@ multer  (memory storage)
 extractor.js
   │── build extraction prompt
   │── runWithLLMPool(prompt)
-  │     └── try gemini-2.5-flash
-  │           └── on error → gemini-2.5-flash-lite → gpt-4o-mini → free router
+  │     └── try claude-haiku-5.5
+  │           └── on error → gemini-3.1-flash-lite → gemini-2.5-flash-lite → gpt-4o-mini → free router
   │── parse JSON response
   │── merge with regex fallback (email, phone, skills) if LLM fails
   │
@@ -272,10 +276,34 @@ All prompts go through `runWithLLMPool` in `server/services/llmPool.js`. It iter
 
 | Priority | Model | Notes |
 |----------|-------|-------|
-| 1 (primary) | `google/gemini-2.5-flash` | Fast paid model, ~1s response |
-| 2 | `google/gemini-2.5-flash-lite` | Much cheaper, slightly slower |
-| 3 | `openai/gpt-4o-mini` | Different provider, useful when Google is having a bad day |
-| 4 | `openrouter/free` | Last resort, aggressively rate-limited |
+| 1 (primary) | `anthropic/claude-haiku-5.5` | Fast, reliable JSON, ~1s response, $0.10/$0.50 per 1M tokens |
+| 2 | `google/gemini-3.1-flash-lite` | Different provider, cheap |
+| 3 | `google/gemini-2.5-flash-lite` | Cheapest fallback |
+| 4 | `openai/gpt-4o-mini` | Third provider |
+| 5 | `openrouter/free` | Last resort, aggressively rate-limited |
+
+Override the chain with `LLM_MODELS=id1,id2,...` in `server/.env`. (`google/gemini-2.5-flash`, the original primary, was retired on OpenRouter in late 2026.)
+
+---
+
+## Candidate mailing
+
+- Tick the checkbox beside each candidate card (or use **Pick strong** / **Pick recommended+**) and click **MAIL**.
+- The modal lets you set role, company, sender name and reply-to, and edit both templates (`{{name}}`, `{{role}}`, `{{company}}`, `{{sender}}`) with a live preview. Everyone not ticked gets the regret email.
+- Recipient addresses always come from the stored resume data on the server, never from the browser. Sample candidates and `example.com`/`.test` addresses are skipped.
+- Limits: 100 recipients per send, `MAIL_DAILY_LIMIT_PER_VISITOR` per rolling 24 h (default 100), 5 sends per 10 minutes. Every attempt is logged in the `maillogs` collection, which drives the "email sent" badges.
+- Setup: turn on 2-Step Verification for the Gmail account, create an App Password, and set `GMAIL_USER` + `GMAIL_APP_PASSWORD` in `server/.env`.
+
+## OSINT background check
+
+`server/services/osint.js`, run per candidate from the card's **Background check** button:
+
+1. **Resume links + GitHub**: extracts URLs from the resume, checks whether each one resolves, and pulls public GitHub stats (repos, languages, stars, account age, last push). Set `GITHUB_TOKEN` to raise the API limit from 60 to 5000 requests an hour.
+2. **Email validity**: syntax, MX records, disposable-provider list, Gravatar.
+3. **Username footprint**: checks whether handles from the resume exist on GitLab, Dev.to, Hacker News, Codeforces, npm, Docker Hub and LeetCode. A match is a hint, not proof it's the same person.
+4. **AI consistency summary**: the LLM compares the resume with the findings and returns a trust level, supported claims, red flags and follow-up questions.
+
+Resume URLs are untrusted, so every fetch goes through `safeFetch`. It allows only http(s), resolves DNS and refuses private, loopback and link-local addresses, and re-checks each redirect hop. Reports are saved in `backgroundchecks` and deleted along with the candidate. Depending on where you hire (GDPR, India's DPDP Act, US FCRA), you may need to notify candidates or get their consent before running checks.
 
 ---
 
@@ -286,7 +314,8 @@ All prompts go through `runWithLLMPool` in `server/services/llmPool.js`. It iter
 | Frontend | React 19, Vite, React Router v6, Lucide icons |
 | Backend | Node.js, Express, express-session |
 | Database | MongoDB Atlas — Mongoose ODM + GridFS for raw PDFs |
-| AI | OpenRouter → Gemini 2.5 Flash (primary) |
+| AI | OpenRouter → Claude Haiku 5.5 (primary), Gemini / GPT fallbacks |
+| Email | Nodemailer over Gmail SMTP |
 | Auth | express-session + connect-mongo (session stored in MongoDB) |
 | File parsing | pdf-parse (native), tesseract.js (OCR fallback) |
 | Security | helmet, express-rate-limit |
@@ -330,17 +359,19 @@ unthinkable/
 ├── client/                      # React + Vite frontend
 │   └── src/
 │       ├── api/                 # Axios instance (base URL, credentials)
-│       ├── components/          # CandidateCard, Navbar, UploadZone, RoleModal, ScoreCard
+│       ├── components/          # CandidateCard, MailModal, OsintPanel, Logo, Navbar, UploadZone, RoleModal
 │       ├── context/             # AuthContext, ScreeningContext, ThemeContext
 │       ├── pages/               # Screener, HistoryPage, NotFound
 │       └── data/                # Job presets, sample candidates
 ├── server/                      # Express backend
 │   ├── config/                  # connectDB, GridFS bucket init
-│   ├── middleware/              # multer upload config, requireAuth guard
-│   ├── models/                  # Candidate, Job, ScreeningResult, User
-│   ├── routes/                  # auth, candidates_routes, jobs, screening, history
+│   ├── middleware/              # multer upload config, visitor session guard
+│   ├── models/                  # Candidate, Job, ScreeningResult, User, MailLog, BackgroundCheck
+│   ├── routes/                  # auth, candidates_routes, jobs, screening, history, mail, osint
 │   └── services/
 │       ├── llmPool.js           # OpenRouter fetch client + model fallback chain
+│       ├── mailer.js            # Gmail SMTP transport, templates, recipient checks
+│       ├── osint.js             # Background check pipeline + SSRF-safe fetch
 │       ├── extractor.js         # Extraction prompt + fallback regex parser
 │       ├── scorer.js            # Scoring prompt + semantic fallback + compare prompt
 │       ├── pdfParser.js         # pdf-parse wrapper
@@ -376,6 +407,11 @@ CLIENT_URL=http://localhost:5173
 BACKEND_URL=http://localhost:5000
 NODE_ENV=development
 PORT=5000
+# Optional: candidate mailing and OSINT
+GMAIL_USER=you@gmail.com
+GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx
+MAIL_FROM_NAME=HRez Recruiting
+GITHUB_TOKEN=
 ```
 
 > Never commit this file. `server/.env` is already in `.gitignore`.

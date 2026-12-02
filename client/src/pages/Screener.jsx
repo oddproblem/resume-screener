@@ -1,18 +1,15 @@
 import { useState } from 'react';
-import { Layers, Upload, FileText, CheckCircle2, ArrowRight, Download, Search, RefreshCw, Building2, ShieldCheck } from 'lucide-react';
+import { Layers, FileText, ArrowRight, Download, Search, RefreshCw, Building2, ShieldCheck, AlertTriangle, Trash2, Mail, Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import UploadZone from '../components/UploadZone';
 import CandidateCard from '../components/CandidateCard';
+import MailModal from '../components/MailModal';
 import { JOB_PRESETS, SAMPLE_CANDIDATES } from '../data/presets';
 import { useAuth } from '../context/AuthContext';
-import api from '../api/client';
-import { detectDuplicates } from '../utils/similarityEngine';
-
-import { useScreening } from '../context/ScreeningContext';
-import { AlertTriangle, Trash2 } from 'lucide-react';
+import { useScreening, isStoredId } from '../context/ScreeningContext';
 
 export default function Screener() {
-  const { user, setIsRoleModalOpen } = useAuth();
+  const { setIsRoleModalOpen } = useAuth();
   const {
     selectedPresetId,
     jobTitle,
@@ -39,7 +36,13 @@ export default function Screener() {
     setSearchQuery,
     duplicateMap,
     clearDatabase: contextClearDatabase,
+    selectedIds,
+    setSelectedIds,
+    toggleSelected,
+    mailStatus,
   } = useScreening();
+
+  const [showMailModal, setShowMailModal] = useState(false);
 
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -70,6 +73,26 @@ export default function Screener() {
     }
     return true;
   });
+
+  // Selection for mailing: "select all" acts on the candidates currently visible after filters
+  const visibleStoredIds = filteredResults.map(({ candidate }) => String(candidate._id)).filter(isStoredId);
+  const allVisibleSelected = visibleStoredIds.length > 0 && visibleStoredIds.every((id) => selectedIds.has(id));
+  const toggleSelectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) visibleStoredIds.forEach((id) => next.delete(id));
+      else visibleStoredIds.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+  const selectByVerdict = (verdicts) => {
+    setSelectedIds(new Set(
+      (results || [])
+        .filter((r) => verdicts.includes(r.result?.verdict))
+        .map((r) => String(r.candidate._id))
+        .filter(isStoredId)
+    ));
+  };
 
   // KPI calculations
   const totalEvaluated = results?.length || 0;
@@ -202,7 +225,7 @@ ${(results || [])
           </h1>
 
           <p className="section-description" style={{ maxWidth: 740, fontSize: 20 }}>
-            Batch ingest candidate PDFs, extract structured technical profiles with automated OCR, and generate ranked shortlists with transparent recruiter justifications powered by OpenRouter LLMs.
+            Batch ingest candidate PDFs, extract structured technical profiles with automated OCR, and generate ranked shortlists with transparent justifications, then email candidates and run OSINT background checks.
           </p>
 
           <div style={{ display: 'flex', gap: 16, marginTop: 40, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -525,7 +548,7 @@ ${(results || [])
             <div className="card" style={{ marginTop: 32, background: '#fff', padding: 32, textAlign: 'center' }}>
               <div className="spinner" style={{ margin: '0 auto 16px auto' }} />
               <h3 style={{ fontSize: 20, marginBottom: 8 }}>
-                Ranking Candidate Batch with Gemini 2.5 Flash
+                Ranking Candidate Batch with AI
               </h3>
               <p style={{ color: 'var(--gray-500)', fontSize: 14, marginBottom: 20 }}>{screeningStepText}</p>
               <div className="progress-bar-outer" style={{ margin: '0 auto' }}>
@@ -644,6 +667,42 @@ ${(results || [])
                 </div>
               </div>
 
+              {/* Outreach toolbar: select candidates for the next round, then MAIL */}
+              <div className="outreach-bar">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={`select-check ${allVisibleSelected ? 'checked' : ''}`}
+                    role="checkbox"
+                    aria-checked={allVisibleSelected}
+                    aria-label="Select all visible candidates"
+                    onClick={toggleSelectAllVisible}
+                    disabled={visibleStoredIds.length === 0}
+                  >
+                    {allVisibleSelected && <Check size={16} strokeWidth={3} />}
+                  </button>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>
+                      {selectedIds.size} selected for the next round
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--gray-500)' }}>
+                      The other {Math.max(0, totalEvaluated - selectedIds.size)} get a polite regret email.
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button type="button" className="filter-chip" style={{ fontSize: 12 }} onClick={() => selectByVerdict(['Strongly Recommended'])}>Pick strong</button>
+                    <button type="button" className="filter-chip" style={{ fontSize: 12 }} onClick={() => selectByVerdict(['Strongly Recommended', 'Recommended'])}>Pick recommended+</button>
+                    {selectedIds.size > 0 && (
+                      <button type="button" className="filter-chip" style={{ fontSize: 12 }} onClick={() => setSelectedIds(new Set())}>Clear</button>
+                    )}
+                  </div>
+                </div>
+                <button type="button" className="btn btn-mail" onClick={() => setShowMailModal(true)} id="mail-btn">
+                  <Mail size={17} /> MAIL
+                </button>
+              </div>
+              {showMailModal && <MailModal onClose={() => setShowMailModal(false)} />}
+
               {/* Candidate Cards Grid */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
                 {filteredResults.length > 0 ? (
@@ -654,6 +713,10 @@ ${(results || [])
                       result={result}
                       rank={index + 1}
                       duplicates={duplicateMap.get(candidate._id) || []}
+                      selectable={isStoredId(String(candidate._id))}
+                      selected={selectedIds.has(String(candidate._id))}
+                      onToggleSelect={() => toggleSelected(String(candidate._id))}
+                      mailInfo={mailStatus[String(candidate._id)] || null}
                     />
                   ))
                 ) : (

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import Logo from './Logo';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useScreening } from '../context/ScreeningContext';
@@ -19,6 +20,14 @@ export default function Navbar() {
     }
   });
 
+  // The hint floats over page content (including the sticky MAIL bar), so hide it once the user scrolls
+  useEffect(() => {
+    if (!showDemoHint) return;
+    const hide = () => setShowDemoHint(false);
+    window.addEventListener('scroll', hide, { once: true, passive: true });
+    return () => window.removeEventListener('scroll', hide);
+  }, [showDemoHint]);
+
   const closeMobile = () => setMobileMenuOpen(false);
 
   return (
@@ -26,16 +35,7 @@ export default function Navbar() {
       {/* ─── Brand + Desktop Nav ─────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 28 }}>
         <Link to="/" className="navbar-brand" style={{ display: 'flex', alignItems: 'center', gap: 8 }} onClick={closeMobile}>
-          <div style={{
-            width: 30, height: 30, borderRadius: 8,
-            background: 'var(--brand-icon-bg, #0a0a0a)',
-            color: 'var(--brand-icon-color, #fff)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 15, fontWeight: 800,
-          }}>
-            U
-          </div>
-          <span>Unthinkable</span> <strong style={{ color: 'var(--black)' }}>HR Screener</strong>
+          <Logo size={30} />
         </Link>
 
         {/* Desktop-only nav links */}
@@ -122,14 +122,14 @@ export default function Navbar() {
                     role="note"
                     style={{
                       position: 'absolute', top: 'calc(100% + 8px)', left: '50%',
-                      transform: 'translateX(-50%)', background: '#fff',
+                      transform: 'translateX(-50%)', background: 'var(--modal-bg)',
                       border: '1px solid var(--border)', padding: '8px 10px',
                       borderRadius: 8, boxShadow: '0 8px 20px rgba(0,0,0,0.12)',
                       fontSize: 13, color: 'var(--black)', whiteSpace: 'nowrap', zIndex: 40,
                     }}
                     onClick={() => { setShowDemoHint(false); sessionStorage.setItem('demo_hint_dismissed', '1'); }}
                   >
-                    <div style={{ position: 'absolute', top: '-8px', left: '50%', transform: 'translateX(-50%)', width: 0, height: 0, borderLeft: '8px solid transparent', borderRight: '8px solid transparent', borderBottom: '8px solid #fff' }} />
+                    <div style={{ position: 'absolute', top: '-8px', left: '50%', transform: 'translateX(-50%)', width: 0, height: 0, borderLeft: '8px solid transparent', borderRight: '8px solid transparent', borderBottom: '8px solid var(--modal-bg)' }} />
                     <strong style={{ display: 'block', marginBottom: 4 }}>Demo HR Login</strong>
                     Quick demo session — try now
                   </div>
