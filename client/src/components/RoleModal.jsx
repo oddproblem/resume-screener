@@ -1,214 +1,195 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Building2, X, Sparkles } from 'lucide-react';
+import { X, Sparkles, Mail, ArrowLeft, KeyRound, LogOut } from 'lucide-react';
+import { LogoMark } from './Logo';
 
+/**
+ * Recruiter sign-in: email → 6-digit code → signed in. New emails get an account automatically.
+ * Signed-in recruiters see their profile here instead.
+ */
 export default function RoleModal({ isOpen, onClose }) {
-  const { signup, testLogin, user } = useAuth();
-  const [name, setName] = useState(user?.name || '');
-  const [email, setEmail] = useState(user?.email || '');
-  const [company, setCompany] = useState('Enterprise Talent Team');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { requestOtp, verifyOtp, updateProfile, testLogin, logout, user } = useAuth();
+  const signedIn = Boolean(user && !user.isTest);
+
+  // The modal is mounted only while open (App.jsx), so these start fresh every time
+  const real = user && !user.isTest ? user : null;
+  const [step, setStep] = useState('email'); // 'email' | 'code'
+  const [name, setName] = useState(real?.name || '');
+  const [email, setEmail] = useState(real?.email || '');
+  const [company, setCompany] = useState(real?.company && real.company !== 'Enterprise HR' ? real.company : '');
+  const [code, setCode] = useState('');
+  const [resendIn, setResendIn] = useState(0);
+  const [devConsole, setDevConsole] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const codeRef = useRef(null);
+
+  // Resend countdown
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
+  useEffect(() => {
+    if (step === 'code') codeRef.current?.focus();
+  }, [step]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => e.key === 'Escape' && !busy && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, busy, onClose]);
 
   if (!isOpen) return null;
 
-  const handleSave = async (e) => {
-    e?.preventDefault();
-    setIsSubmitting(true);
+  const run = async (fn) => {
+    setBusy(true);
     setError(null);
     try {
-      if (email.trim() && name.trim()) {
-        await signup(name, email, company);
-      }
-      onClose();
+      await fn();
     } catch (err) {
       setError(err.response?.data?.error || err.message);
+      const retry = err.response?.data?.retryAfter;
+      if (retry) setResendIn(retry);
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
-  const handleQuickDemo = async () => {
-    setIsSubmitting(true);
-    setError(null);
-    try {
-      await testLogin();
-      onClose();
-    } catch (err) {
-      setError(err.response?.data?.error || err.message);
-    } finally {
-      setIsSubmitting(false);
-    }
+  const sendCode = (e) => {
+    e?.preventDefault();
+    run(async () => {
+      const data = await requestOtp({ email: email.trim(), name: name.trim(), company: company.trim() });
+      setDevConsole(Boolean(data.devConsole));
+      setResendIn(data.resendIn || 60);
+      setCode('');
+      setStep('code');
+    });
   };
+
+  const submitCode = (value = code) => {
+    if (value.length !== 6 || busy) return;
+    run(async () => {
+      await verifyOtp(email.trim(), value);
+      onClose();
+    });
+  };
+
+  const onCodeChange = (e) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+    setCode(digits);
+    if (digits.length === 6) submitCode(digits);
+  };
+
+  const saveProfile = (e) => {
+    e.preventDefault();
+    run(async () => {
+      await updateProfile({ name: name.trim(), company: company.trim() });
+      onClose();
+    });
+  };
+
+  const field = (label, props) => (
+    <label className="auth-field">
+      <span>{label}</span>
+      <input className="input" {...props} />
+    </label>
+  );
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 2000,
-        background: 'rgba(0, 0, 0, 0.65)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 20,
-      }}
-    >
-      <div
-        className="card"
-        style={{
-          background: '#fff',
-          maxWidth: 540,
-          width: '100%',
-          padding: 40,
-          borderRadius: 28,
-          boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
-          position: 'relative',
-        }}
-      >
-        <button
-          onClick={onClose}
-          style={{
-            position: 'absolute',
-            top: 24,
-            right: 24,
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            color: '#888',
-          }}
-        >
-          <X size={20} />
+    <div className="modal-backdrop" onClick={() => !busy && onClose()}>
+      <div className="modal-card auth-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="auth-title">
+        <button type="button" className="icon-btn auth-close" onClick={onClose} disabled={busy} aria-label="Close">
+          <X size={18} />
         </button>
 
-        <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: 16,
-              background: '#0a0a0a',
-              color: '#fff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px auto',
-              fontSize: 24,
-              fontWeight: 800,
-            }}
-          >
-            U
-          </div>
-          <h2 style={{ fontSize: 26, letterSpacing: '-0.04em', margin: '0 0 8px 0' }}>
-            HR Recruiter Workspace Profile
-          </h2>
-          <p style={{ color: 'var(--gray-500)', fontSize: 14, margin: 0, lineHeight: 1.5 }}>
-            Configure your enterprise talent screener identity or use the one-click demo session to evaluate candidate batches.
-          </p>
-        </div>
-
-        {/* HR Lead Feature Highlight Banner */}
-        <div style={{
-          padding: '16px 20px',
-          background: '#e6f4ed',
-          borderRadius: 16,
-          border: '1px solid #b7e4c7',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 24
-        }}>
-          <div style={{
-            width: 36,
-            height: 36,
-            borderRadius: 10,
-            background: '#0a6640',
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0
-          }}>
-            <Building2 size={18} />
-          </div>
-          <div style={{ fontSize: 13, color: '#0a6640', lineHeight: 1.4 }}>
-            <strong>Enterprise Screening Mode Active:</strong> Batch PDF ingestion, automated OCR parsing, Gemini 2.5 Flash candidate rankings, and shortlists.
-          </div>
-        </div>
-
-        {/* Recruiter Profile Form */}
-        <form onSubmit={handleSave}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 24 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--gray-700)', marginBottom: 4 }}>
-                Recruiter Name:
-              </label>
-              <input
-                type="text"
-                className="input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Sarah Jenkins"
-                style={{ padding: '10px 14px', fontSize: 14 }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--gray-700)', marginBottom: 4 }}>
-                Corporate Work Email:
-              </label>
-              <input
-                type="email"
-                className="input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="sarah.jenkins@company.com"
-                style={{ padding: '10px 14px', fontSize: 14 }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--gray-700)', marginBottom: 4 }}>
-                Company / Organization:
-              </label>
-              <input
-                type="text"
-                className="input"
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                placeholder="Acme Talent Team"
-                style={{ padding: '10px 14px', fontSize: 14 }}
-              />
-            </div>
-          </div>
-
-          {error && (
-            <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', background: '#fce8e8', color: '#8b1a1a', borderRadius: 10, fontSize: 13 }}>
-              {error}
-            </div>
+        <div className="auth-head">
+          <LogoMark size={48} />
+          {signedIn ? (
+            <>
+              <h2 id="auth-title">Your recruiter profile</h2>
+              <p>Signed in as <strong>{user.email}</strong></p>
+            </>
+          ) : step === 'email' ? (
+            <>
+              <h2 id="auth-title">Sign in to HRez</h2>
+              <p>No password needed. We'll email you a 6-digit code. New here? The same code creates your account.</p>
+            </>
+          ) : (
+            <>
+              <h2 id="auth-title">Check your email</h2>
+              <p>
+                We sent a code to <strong>{email}</strong>. It expires in 10 minutes.
+                {devConsole && <><br /><span className="auth-dev">Dev mode: Gmail isn't configured, so the code is printed in the server console.</span></>}
+              </p>
+            </>
           )}
+        </div>
 
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={isSubmitting}
-              style={{ flex: 1, minWidth: 180, minHeight: 48, fontSize: 15 }}
-            >
-              {isSubmitting ? 'Saving...' : 'Save Recruiter Profile'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={handleQuickDemo}
-              disabled={isSubmitting}
-              style={{ minHeight: 48, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <Sparkles size={15} /> Instant HR Demo
-            </button>
-          </div>
-        </form>
+        {error && <div className="mail-alert mail-alert-bad" role="alert">{error}</div>}
+
+        {signedIn ? (
+          <form onSubmit={saveProfile} className="auth-form">
+            {field('Name', { value: name, onChange: (e) => setName(e.target.value), placeholder: 'Sarah Jenkins', maxLength: 100 })}
+            {field('Company', { value: company, onChange: (e) => setCompany(e.target.value), placeholder: 'Acme Talent Team', maxLength: 120 })}
+            <div className="auth-actions">
+              <button type="submit" className="btn btn-mail" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => { logout(); onClose(); }} disabled={busy}>
+                <LogOut size={15} /> Sign out
+              </button>
+            </div>
+          </form>
+        ) : step === 'email' ? (
+          <form onSubmit={sendCode} className="auth-form">
+            {field('Work email', { type: 'email', required: true, autoComplete: 'email', value: email, onChange: (e) => setEmail(e.target.value), placeholder: 'sarah@company.com', autoFocus: true })}
+            <div className="auth-row">
+              {field('Name (new accounts)', { value: name, onChange: (e) => setName(e.target.value), placeholder: 'Sarah Jenkins', autoComplete: 'name', maxLength: 100 })}
+              {field('Company (new accounts)', { value: company, onChange: (e) => setCompany(e.target.value), placeholder: 'Acme Inc.', autoComplete: 'organization', maxLength: 120 })}
+            </div>
+            <div className="auth-actions">
+              <button type="submit" className="btn btn-mail" disabled={busy || !email.trim() || resendIn > 0}>
+                <Mail size={16} /> {busy ? 'Sending…' : resendIn > 0 ? `Wait ${resendIn}s` : 'Email me a code'}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => run(async () => { await testLogin(); onClose(); })} disabled={busy}>
+                <Sparkles size={15} /> Instant demo
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); submitCode(); }} className="auth-form">
+            <label className="auth-field">
+              <span>6-digit code</span>
+              <input
+                ref={codeRef}
+                className="input auth-code"
+                value={code}
+                onChange={onCodeChange}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="\d{6}"
+                maxLength={6}
+                placeholder="••••••"
+                aria-describedby="auth-code-help"
+              />
+            </label>
+            <div className="auth-actions">
+              <button type="submit" className="btn btn-mail" disabled={busy || code.length !== 6}>
+                <KeyRound size={16} /> {busy ? 'Verifying…' : 'Sign in'}
+              </button>
+            </div>
+            <div id="auth-code-help" className="auth-links">
+              <button type="button" className="link-btn" onClick={() => { setStep('email'); setError(null); }}>
+                <ArrowLeft size={12} /> Use a different email
+              </button>
+              <button type="button" className="link-btn" onClick={sendCode} disabled={busy || resendIn > 0}>
+                {resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );
 }
-

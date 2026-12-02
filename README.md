@@ -286,6 +286,15 @@ Override the chain with `LLM_MODELS=id1,id2,...` in `server/.env`. (`google/gemi
 
 ---
 
+## Email sign-in (one-time code)
+
+Recruiters sign in with their email address and no password: `POST /auth/otp/request` emails a 6-digit code, and `POST /auth/otp/verify` checks it and starts the session. The first sign-in creates the account. Anything the browser created as a guest or demo user moves into the account.
+
+- Only an HMAC of the code is stored (`OtpCode`, keyed with `SESSION_SECRET`). Codes expire after 10 minutes, work once, and are burned after 5 wrong guesses.
+- Throttling: one code per email per minute, 5 per email per hour, 10 requests and 30 verifies per IP per 10 minutes.
+- The session ID is regenerated on sign-in to prevent session fixation.
+- Codes are sent through the same Gmail settings as candidate mailing. Without them, development mode prints the code in the server console, and production disables email sign-in (the instant demo still works).
+
 ## Candidate mailing
 
 - Tick the checkbox beside each candidate card (or use **Pick strong** / **Pick recommended+**) and click **MAIL**.

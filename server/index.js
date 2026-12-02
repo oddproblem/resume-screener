@@ -136,9 +136,15 @@ const osintLimiters = [
     limiter({ windowMs: LLM_WINDOW, limit: 30, key: byIp, message: 'Background check limit reached for this network.' }),
 ];
 
+// Login codes are emailed from the site's Gmail account, so cap how many addresses one network can spray
+const otpRequestLimiter = limiter({ windowMs: LLM_WINDOW, limit: 10, key: byIp, message: 'Too many sign-in codes requested from this network. Please wait a few minutes.' });
+const otpVerifyLimiter = limiter({ windowMs: LLM_WINDOW, limit: 30, key: byIp, message: 'Too many sign-in attempts. Please wait a few minutes.' });
+
 app.use('/api/', apiLimiter);
 
 // ─── Routes ─────────────────────────────────────────────────────────────────
+app.use('/auth/otp/request', otpRequestLimiter);
+app.use('/auth/otp/verify', otpVerifyLimiter);
 app.use('/auth', authLimiter, authRoutes);
 app.use('/api/visit', visitRoutes);
 app.use('/api/admin', adminRoutes);
