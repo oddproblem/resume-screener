@@ -1,0 +1,76 @@
+{
+  "_note": "Synthetic resumes of fictional people, written for evaluating HRez. Any resemblance to real people is coincidental.",
+  "resumes": [
+    {
+      "id": "r01_ml_mid",
+      "name": "Tara Venkat",
+      "skills": ["Python", "PyTorch", "Transformers", "LangChain", "RAG", "FastAPI", "Docker", "AWS", "SQL"],
+      "experience": [
+        { "company": "Quillworks AI", "role": "ML Engineer", "duration": "2022 - present", "description": "Built a retrieval-augmented support assistant over 40k documents (FAISS + reranker); cut escalations 18%. Owns offline eval set of 600 labelled queries." },
+        { "company": "Northbeam Analytics", "role": "Data Scientist", "duration": "2020 - 2022", "description": "Churn models in scikit-learn and XGBoost; deployed with FastAPI on AWS." }
+      ],
+      "education": [{ "degree": "B.E.", "field": "Computer Engineering", "institution": "Coastal Institute of Technology", "year": "2020" }],
+      "summary": "ML engineer with 4+ years building and evaluating LLM and retrieval systems in production.",
+      "resumeText": "Tara Venkat | ML Engineer\nML engineer with 4+ years building and evaluating LLM and retrieval systems.\nQuillworks AI (2022-present): RAG assistant over 40k docs, FAISS + cross-encoder reranker, 18% fewer escalations, 600-query offline eval set.\nNorthbeam Analytics (2020-2022): churn models (XGBoost), FastAPI on AWS.\nSkills: Python, PyTorch, Transformers, LangChain, RAG, FastAPI, Docker, AWS, SQL"
+    },
+    {
+      "id": "r02_backend_mid",
+      "name": "Imran Qadir",
+      "skills": ["Node.js", "Express", "TypeScript", "PostgreSQL", "Redis", "Docker", "Kubernetes", "REST API", "GraphQL"],
+      "experience": [
+        { "company": "Ledgerline", "role": "Backend Engineer", "duration": "2021 - present", "description": "Payments ledger service in Node.js/TypeScript and PostgreSQL handling 3M transactions/day; introduced idempotency keys and outbox pattern." },
+        { "company": "Shopwise", "role": "Software Engineer", "duration": "2019 - 2021", "description": "REST and GraphQL APIs, Redis caching, p95 latency down from 420 ms to 150 ms." }
+      ],
+      "education": [{ "degree": "B.Tech", "field": "Information Technology", "institution": "Riverside Engineering College", "year": "2019" }],
+      "summary": "Backend engineer focused on reliable payment and API systems.",
+      "resumeText": "Imran Qadir | Backend Engineer\nLedgerline (2021-present): payments ledger in Node.js/TypeScript + PostgreSQL, 3M tx/day, idempotency keys, outbox pattern.\nShopwise (2019-2021): REST + GraphQL APIs, Redis caching, p95 420 ms -> 150 ms.\nSkills: Node.js, Express, TypeScript, PostgreSQL, Redis, Docker, Kubernetes"
+    },
+    {
+      "id": "r03_frontend_junior",
+      "name": "Neha Bansode",
+      "skills": ["React", "JavaScript", "HTML5", "CSS", "TailwindCSS", "Figma"],
+      "experience": [
+        { "company": "Pixelcraft Studio", "role": "Frontend Intern", "duration": "6 months", "description": "Built React components for a marketing site; improved Lighthouse accessibility score from 72 to 95." }
+      ],
+      "education": [{ "degree": "B.Sc", "field": "Computer Science", "institution": "Lakeview Degree College", "year": "2025" }],
+      "summary": "Recent graduate and frontend developer who enjoys accessible UI work.",
+      "resumeText": "Neha Bansode | Frontend Developer (fresher)\nPixelcraft Studio, Frontend Intern (6 months): React components, accessibility 72 -> 95 Lighthouse.\nProjects: personal portfolio in React + Tailwind.\nSkills: React, JavaScript, HTML5, CSS, TailwindCSS, Figma"
+    },
+    {
+      "id": "r04_data_analyst",
+      "name": "Joydeep Malakar",
+      "skills": ["SQL", "Power BI", "Excel", "Python", "pandas", "Tableau", "Statistics"],
+      "experience": [
+        { "company": "Freshkart", "role": "Data Analyst", "duration": "2023 - present", "description": "Owns weekly supply-chain KPI dashboards in Power BI for 14 warehouses; SQL models that found a 9% stock-out driver in reorder timing." },
+        { "company": "Freshkart", "role": "Analyst Intern", "duration": "2022 - 2023", "description": "Cohort and funnel analysis in SQL and pandas." }
+      ],
+      "education": [{ "degree": "B.Com", "field": "Statistics", "institution": "Eastfield College of Commerce", "year": "2022" }],
+      "summary": "Data analyst turning operations data into decisions.",
+      "resumeText": "Joydeep Malakar | Data Analyst\nFreshkart (2023-present): Power BI KPI dashboards for 14 warehouses; SQL analysis found a 9% stock-out driver.\nAnalyst Intern (2022-2023): cohort and funnel analysis.\nSkills: SQL, Power BI, Excel, Python, pandas, Tableau, Statistics"
+    },
+    {
+      "id": "r05_devops_senior",
+      "name": "Gurpreet Sandhu",
+      "skills": ["Kubernetes", "Terraform", "AWS", "GCP", "Docker", "CI/CD", "GitHub Actions", "Prometheus", "Grafana", "Linux", "Go"],
+      "experience": [
+        { "company": "Cloudharbor", "role": "Senior SRE", "duration": "2018 - present", "description": "Runs 40 Kubernetes clusters; Terraform modules used by 12 teams; cut monthly cloud spend 23%." },
+        { "company": "Telenexus", "role": "Systems Engineer", "duration": "2014 - 2018", "description": "Linux fleet automation, on-call lead." }
+      ],
+      "education": [{ "degree": "B.Tech", "field": "Electronics", "institution": "Hillcrest Institute of Engineering", "year": "2014" }],
+      "summary": "SRE lead with 10+ years running production infrastructure.",
+      "resumeText": "Gurpreet Sandhu | Senior SRE\nCloudharbor (2018-present): 40 Kubernetes clusters, Terraform modules for 12 teams, cloud spend -23%.\nTelenexus (2014-2018): Linux automation, on-call lead.\nSkills: Kubernetes, Terraform, AWS, GCP, Docker, CI/CD, GitHub Actions, Prometheus, Grafana, Go"
+    },
+    {
+      "id": "r06_career_switch",
+      "name": "Farah Lokhandwala",
+      "skills": ["Python", "SQL", "scikit-learn", "pandas", "Flask", "Git"],
+      "experience": [
+        { "company": "Self-directed", "role": "ML projects", "duration": "1 year", "description": "Three end-to-end ML projects with public repos: loan default model (AUC 0.78), a Flask API, and a small text classifier." },
+        { "company": "Unity Bank", "role": "Relationship Manager", "duration": "2017 - 2023", "description": "Managed 300 SME accounts; built Excel credit-risk trackers." }
+      ],
+      "education": [{ "degree": "MBA", "field": "Finance", "institution": "Westgate School of Management", "year": "2017" }],
+      "summary": "Former banker moving into machine learning, with finance domain depth.",
+      "resumeText": "Farah Lokhandwala | Aspiring ML Engineer\nSelf-directed (1 year): loan default model AUC 0.78, Flask API, text classifier.\nUnity Bank (2017-2023): Relationship Manager, 300 SME accounts, credit-risk trackers.\nSkills: Python, SQL, scikit-learn, pandas, Flask, Git"
+    }
+  ]
+}

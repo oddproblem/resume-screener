@@ -22,10 +22,20 @@ router.get('/:candidateId', async (req, res) => {
   }
 });
 
-/** POST /api/osint/:candidateId — run (or re-run) the background check */
+/**
+ * POST /api/osint/:candidateId — run (or re-run) the background check.
+ * Body must include { consent: true }: the recruiter confirms, for this run, that the candidate
+ * was told about the check and agreed (India's DPDP Act 2023). Without it nothing is fetched.
+ */
 router.post('/:candidateId', async (req, res) => {
   try {
     const { candidateId } = req.params;
+    if (req.body?.consent !== true) {
+      return res.status(400).json({
+        error: 'Candidate consent is required: confirm the candidate agreed to this background check.',
+        consentRequired: true,
+      });
+    }
     if (!mongoose.isValidObjectId(candidateId)) {
       return res.status(400).json({ error: 'Save the candidate first (run screening) before a background check.' });
     }
@@ -42,7 +52,7 @@ router.post('/:candidateId', async (req, res) => {
 
     await BackgroundCheck.findOneAndUpdate(
       { candidateId },
-      { ownerId: req.ownerId, candidateId, report },
+      { ownerId: req.ownerId, candidateId, report, consentConfirmedAt: new Date() },
       { upsert: true }
     );
     res.json({ report });

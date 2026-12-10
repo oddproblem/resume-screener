@@ -1,6 +1,7 @@
 import { runWithLLMPool } from './llmPool.js';
+import { blindProfile } from './blind.js';
 
-function parseJSON(raw) {
+export function parseJSON(raw) {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/```\s*$/i, '')
@@ -16,7 +17,7 @@ function parseJSON(raw) {
 
 // ─── Scoring prompt ───────────────────────────────────────────────────────────
 
-const buildScoringPrompt = (jobDescription, candidateProfile) => `\
+export const buildScoringPrompt = (jobDescription, candidateProfile) => `\
 You are an expert Principal Technical Recruiter with 15+ years of experience conducting rigorous technical evaluations.
 Evaluate the candidate profile against the Job Description objectively, strictly, and accurately.
 DO NOT inflate scores. If a candidate lacks core mandatory requirements, is in the wrong domain, or is junior applying for a senior/lead role, grade them low (1–4) without hesitation.
@@ -267,17 +268,19 @@ Return ONLY valid JSON — no markdown, no explanation outside the JSON.
 /**
  * Score a candidate against a job description using OpenRouter LLM pool with resilient semantic fallback.
  * @param {string} jobDescription
- * @param {object} candidateProfile
+ * @param {object} rawProfile
+ * @param {{ blind?: boolean }} [options] - blind: strip identity signals first (see blind.js)
  * @returns {Promise<{score, verdict, strengths, gaps, justification}>}
  */
-export async function scoreCandidate(jobDescription, candidateProfile) {
+export async function scoreCandidate(jobDescription, rawProfile, { blind = false } = {}) {
+  const candidateProfile = blind ? blindProfile(rawProfile) : rawProfile;
   try {
     const rawText = await runWithLLMPool(buildScoringPrompt(jobDescription, candidateProfile));
-    return parseJSON(rawText);
+    return { ...parseJSON(rawText), ...(blind && { blind: true }) };
   } catch (err) {
     console.warn('[scorer] LLM pool error, using calibrated semantic scoring engine:', err.message);
     // Flagged so callers don't save/cache it; the next run retries the LLM
-    return { ...fallbackSemanticScorer(jobDescription, candidateProfile), fallback: true };
+    return { ...fallbackSemanticScorer(jobDescription, candidateProfile), fallback: true, ...(blind && { blind: true }) };
   }
 }
 

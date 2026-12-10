@@ -5,7 +5,6 @@
 A self-hosted recruitment tool that handles the tedious parts of screening: pull in PDF/TXT resumes, let the AI extract structured data, paste a job description, and get a scored shortlist in seconds. Built because manually reading 50 resumes for a single role is a waste of everyone's time.
 
 **Live demo:** https://resume-screener-silk-zeta.vercel.app/
-**Youtube Link:** https://github.com/oddproblem
 
 ---
 
@@ -312,7 +311,35 @@ Recruiters sign in with their email address and no password: `POST /auth/otp/req
 3. **Username footprint**: checks whether handles from the resume exist on GitLab, Dev.to, Hacker News, Codeforces, npm, Docker Hub and LeetCode. A match is a hint, not proof it's the same person.
 4. **AI consistency summary**: the LLM compares the resume with the findings and returns a trust level, supported claims, red flags and follow-up questions.
 
-Resume URLs are untrusted, so every fetch goes through `safeFetch`. It allows only http(s), resolves DNS and refuses private, loopback and link-local addresses, and re-checks each redirect hop. Reports are saved in `backgroundchecks` and deleted along with the candidate. Depending on where you hire (GDPR, India's DPDP Act, US FCRA), you may need to notify candidates or get their consent before running checks.
+Resume URLs are untrusted, so every fetch goes through `safeFetch`. It allows only http(s), resolves DNS and refuses private, loopback and link-local addresses, and re-checks each redirect hop. Reports are saved in `backgroundchecks` and deleted along with the candidate.
+
+### Consent and privacy
+
+- **Consent is required per run.** The Background check button stays disabled until the recruiter ticks a box confirming the candidate was told about the check and agreed to it. The API refuses `POST /api/osint/:id` without `{ "consent": true }`, and the confirmation time is stored with the report. The box resets after every run.
+- **Only public sources** are queried: links in the resume, public GitHub data, DNS/MX records, Gravatar and public profile pages. Nothing behind a login.
+- **Retention.** Reports expire automatically through a MongoDB TTL index, `OSINT_RETENTION_DAYS` after the last run (default 30).
+- India's DPDP Act 2023 requires a lawful purpose and notice for processing personal data; GDPR and the US FCRA have their own rules. Check what applies where you hire.
+
+## Blind screening
+
+Tick **Blind screening** above the Score button and every resume is scored with identity signals removed first (`server/services/blind.js`): name, email, phone, profile links, honorifics, gendered pronouns and words, date of birth / age, college and university names (degree, field and years are kept), and photo or demographic fields. Skills, roles, companies, durations and project descriptions are kept. Blind scores are never cached, so the two modes don't mix. `eval/bias_test.js` measures how much scores move with and without it.
+
+## Evaluation
+
+The `eval/` folder measures how far the scores can be trusted ([details](eval/README.md)):
+
+- **`node eval/run_eval.js`**: scores synthetic resume x JD pairs several times per model and reports rerun consistency, failure rate, p50/p95 latency and cost per score. With human labels in `eval/labels/labels.csv` it adds Spearman correlation with the human mean and Krippendorff's alpha between raters.
+- **`node eval/bias_test.js`**: counterfactual test that swaps names (gendered and regional Indian names), pronouns and college tier one at a time, scores each variant in standard and blind mode, and reports the mean and maximum score shift against the rerun noise floor.
+
+No results are published here yet: human labels have not been collected, and the model runs have not been done. Both scripts accept `--dry` to check the pipeline offline.
+
+## Tests
+
+```bash
+cd server && npm test     # 40 tests, node:test, no network
+```
+
+They cover JSON parsing and the scoring prompt (`scorer.js`), the LLM fallback chain with a mocked `fetch` (`llmPool.js`), the SSRF guard (`isPrivateIp` / `assertPublicHost`: private, loopback, link-local, IPv4-mapped IPv6 and NAT64 addresses), blind-mode stripping, the evaluation statistics (Spearman, Krippendorff's alpha) and duplicate-candidate detection. GitHub Actions runs them, plus both evaluation scripts in dry-run mode, on every push.
 
 ---
 
@@ -402,8 +429,8 @@ unthinkable/
 ### 1. Clone
 
 ```bash
-git clone https://github.com/YourUsername/unthinkable-resume-screener.git
-cd unthinkable-resume-screener
+git clone https://github.com/oddproblem/resume-screener.git
+cd resume-screener
 ```
 
 ### 2. Configure `server/.env`

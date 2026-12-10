@@ -41,16 +41,20 @@ async function persistInlineCandidate(candidate, ownerId) {
 
 /**
  * POST /api/screening/run
- * Body: { jobId, jobDescription, candidateIds: string[], candidates: object[] }
+ * Body: { jobId, jobDescription, candidateIds: string[], candidates: object[], blind?: boolean }
  *   candidateIds — candidates already stored for this visitor (sent as IDs only, no resume text)
  *   candidates   — candidates not stored yet (e.g. built-in samples); saved on first run
  *
  * A score already saved for the same candidate + job is reused instead of calling the LLM again,
  * so re-running a batch only pays for new candidates. Response is sorted by score descending.
+ *
+ * blind: true scores every resume with identity signals removed (services/blind.js).
+ * Blind scores are never read from or written to the cache, so the two modes never mix.
  */
 router.post('/run', async (req, res) => {
   try {
     const { jobId, candidateIds, candidates: rawCandidates, jobDescription: rawJd } = req.body;
+    const blind = req.body.blind === true;
     const ownerId = req.ownerId;
 
     let jobDescription = typeof rawJd === 'string' ? rawJd : '';
@@ -107,7 +111,7 @@ router.post('/run', async (req, res) => {
 
     // Previously saved scores for this job
     const cachedById = new Map();
-    if (ownedJobId) {
+    if (ownedJobId && !blind) {
       const savedIds = entries.filter((e) => !e.unsaved).map((e) => e.doc._id);
       const cached = await ScreeningResult.find({ jobId: ownedJobId, candidateId: { $in: savedIds } }).lean();
       for (const r of cached) cachedById.set(String(r.candidateId), r);
@@ -147,10 +151,10 @@ router.post('/run', async (req, res) => {
             summary: doc.summary,
             // Raw resume text as extra context so the model can score even if structured fields are empty
             resumeText: doc.rawText ? doc.rawText.slice(0, 4000) : undefined,
-          });
+          }, { blind });
 
           // Only real LLM scores are saved (and therefore reused on the next run)
-          if (ownedJobId && !unsaved && !scored.fallback) {
+          if (ownedJobId && !unsaved && !scored.fallback && !blind) {
             await ScreeningResult.findOneAndUpdate(
               { candidateId: doc._id, jobId: ownedJobId },
               {
@@ -175,7 +179,7 @@ router.post('/run', async (req, res) => {
     // Sort highest score first
     results.sort((a, b) => (b.result?.score ?? 0) - (a.result?.score ?? 0));
 
-    res.json({ results, jobId: ownedJobId, jobTitle });
+    res.json({ results, jobId: ownedJobId, jobTitle, blind });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -26,6 +26,8 @@ export function ScreeningProvider({ children }) {
   const [screeningStepText, setScreeningStepText] = useState('');
   const [results, setResults] = useState(null);
   const [screeningError, setScreeningError] = useState(null);
+  // Blind screening: the server strips name, gender markers, institutions and contact details before scoring
+  const [blindMode, setBlindMode] = useState(false);
 
   // Filters & Search
   const [verdictFilter, setVerdictFilter] = useState('ALL');
@@ -251,6 +253,7 @@ export function ScreeningProvider({ children }) {
           candidateIds,
           candidates: inlineCandidates,
           jobDescription: jobDescription,
+          blind: blindMode,
         });
         screeningData = data.results;
 
@@ -512,6 +515,8 @@ export function ScreeningProvider({ children }) {
     setResults,
     screeningError,
     handleRunScreening,
+    blindMode,
+    setBlindMode,
     verdictFilter,
     setVerdictFilter,
     minScore,

@@ -48,6 +48,7 @@ export default function OsintPanel({ candidateId }) {
   const report = osintReports[candidateId];
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [consent, setConsent] = useState(false); // DPDP: off by default, confirmed for each run
 
   // Load a previously saved report once
   useEffect(() => {
@@ -60,10 +61,15 @@ export default function OsintPanel({ candidateId }) {
   }, [candidateId, report, setOsintReports]);
 
   const run = async () => {
+    if (!consent) {
+      setError('Confirm the candidate was told about (and agreed to) this check before running it.');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const { data } = await api.post(`/api/osint/${candidateId}`);
+      const { data } = await api.post(`/api/osint/${candidateId}`, { consent: true });
+      setConsent(false); // consent is confirmed per run
       setOsintReports((p) => ({ ...p, [candidateId]: data.report }));
     } catch (e) {
       setError(e.response?.data?.error || e.message);
@@ -85,10 +91,15 @@ export default function OsintPanel({ candidateId }) {
             {report?.checkedAt && <> Last run {new Date(report.checkedAt).toLocaleString()}.</>}
           </div>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={run} disabled={loading}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={run} disabled={loading || !consent}>
           {loading ? <><div className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} /> Checking…</> : <><RefreshCw size={13} /> {report ? 'Re-run' : 'Run check'}</>}
         </button>
       </div>
+
+      <label className="osint-sub" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '8px 0', cursor: 'pointer' }}>
+        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={loading} />
+        <span>The candidate has been told about this background check and has agreed to it (required under India&apos;s DPDP Act 2023; asked again for every run). Reports are deleted automatically after the retention period.</span>
+      </label>
 
       {error && <div className="osint-error">{error}</div>}
 

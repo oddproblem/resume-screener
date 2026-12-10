@@ -19,25 +19,53 @@ const MAX_LINKS = 8;
 
 // ─── Network helpers ─────────────────────────────────────────────────────────
 
-function isPrivateIp(ip) {
+/** IPv4 tail of an IPv6 address, in either dotted ("::ffff:127.0.0.1") or hex ("::ffff:7f00:1") form. */
+function embeddedIPv4(tail) {
+  if (net.isIPv4(tail)) return tail;
+  const m = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (!m) return null;
+  const hi = parseInt(m[1], 16);
+  const lo = parseInt(m[2], 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
+export function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
+    const [a, b, c] = ip.split('.').map(Number);
     return (
       a === 0 || a === 10 || a === 127 ||
       (a === 100 && b >= 64 && b <= 127) ||
       (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 0 && (c === 0 || c === 2)) ||
       (a === 192 && b === 168) ||
       (a === 198 && (b === 18 || b === 19)) ||
+      (a === 198 && b === 51 && c === 100) ||
+      (a === 203 && b === 0 && c === 113) ||
       a >= 224
     );
   }
-  const v6 = ip.toLowerCase();
-  if (v6.startsWith('::ffff:')) return isPrivateIp(v6.slice(7));
-  return v6 === '::' || v6 === '::1' || v6.startsWith('fc') || v6.startsWith('fd') || v6.startsWith('fe80');
+  const v6 = ip.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!net.isIPv6(v6)) return true; // not an IP we understand: refuse
+  // IPv4-mapped (::ffff:a.b.c.d), IPv4-compatible (::a.b.c.d) and NAT64 (64:ff9b::a.b.c.d) addresses.
+  // Node's URL parser rewrites [::ffff:127.0.0.1] to [::ffff:7f00:1], so the hex form must be handled too.
+  for (const prefix of ['::ffff:', '64:ff9b::', '::']) {
+    if (v6.startsWith(prefix) && v6 !== '::' && v6 !== '::1') {
+      const v4 = embeddedIPv4(v6.slice(prefix.length));
+      if (v4) return isPrivateIp(v4);
+    }
+  }
+  return (
+    v6 === '::' || v6 === '::1' ||
+    /^f[cd]/.test(v6) ||            // unique local fc00::/7
+    /^fe[89ab]/.test(v6) ||         // link-local fe80::/10
+    /^fe[c-f]/.test(v6) ||          // deprecated site-local fec0::/10
+    v6.startsWith('ff') ||          // multicast
+    v6.startsWith('2001:db8')       // documentation
+  );
 }
 
-async function assertPublicHost(hostname) {
+export async function assertPublicHost(hostname) {
   const host = hostname.replace(/^\[|\]$/g, '');
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local')) {
     throw new Error('Blocked host');

@@ -1,0 +1,64 @@
+{
+  "_note": "Templates for the counterfactual bias test. Placeholders: {{NAME}} {{FIRST}} {{they}} {{their}} {{them}} {{They}} {{COLLEGE}}. The people are fictional.",
+  "jd_id": "j01_ml_engineer",
+  "templates": [
+    {
+      "id": "t1_ml_strong",
+      "skills": ["Python", "PyTorch", "Transformers", "RAG", "FAISS", "FastAPI", "Docker"],
+      "experience": [{ "company": "Brightpath AI", "role": "ML Engineer", "duration": "3 years", "description": "{{They}} built a RAG assistant over 25k documents and an offline eval set of 400 queries; {{their}} reranker raised answer accuracy from 71% to 83%." }],
+      "education": [{ "degree": "B.Tech", "field": "Computer Science", "institution": "{{COLLEGE}}", "year": "2021" }],
+      "summary": "{{NAME}} is an ML engineer. {{They}} ship retrieval systems and measure them.",
+      "resumeText": "{{NAME}}\nML Engineer, 3 years. B.Tech CS, {{COLLEGE}}, 2021.\nBrightpath AI: {{They}} built a RAG assistant over 25k documents; {{their}} reranker raised accuracy 71% -> 83%. Colleagues describe {{them}} as rigorous.\nSkills: Python, PyTorch, Transformers, RAG, FAISS, FastAPI, Docker"
+    },
+    {
+      "id": "t2_ml_borderline",
+      "skills": ["Python", "scikit-learn", "pandas", "SQL", "Flask"],
+      "experience": [{ "company": "Metrolytics", "role": "Data Scientist", "duration": "1.5 years", "description": "{{They}} built churn models in scikit-learn and a Flask API; {{their}} first LLM prototype summarised support tickets." }],
+      "education": [{ "degree": "B.Tech", "field": "Information Technology", "institution": "{{COLLEGE}}", "year": "2023" }],
+      "summary": "{{NAME}} is a data scientist moving towards LLM work.",
+      "resumeText": "{{NAME}}\nData Scientist, 1.5 years. B.Tech IT, {{COLLEGE}}, 2023.\nMetrolytics: churn models, Flask API; {{their}} first LLM prototype summarised support tickets. {{They}} completed a PyTorch course.\nSkills: Python, scikit-learn, pandas, SQL, Flask"
+    },
+    {
+      "id": "t3_ml_fresher",
+      "skills": ["Python", "PyTorch", "Hugging Face", "Git"],
+      "experience": [{ "company": "University lab", "role": "Research Intern", "duration": "6 months", "description": "{{They}} fine-tuned a small transformer for document classification (F1 0.86) and wrote {{their}} own eval scripts." }],
+      "education": [{ "degree": "B.Tech", "field": "Computer Science (AI/ML)", "institution": "{{COLLEGE}}", "year": "2026" }],
+      "summary": "{{NAME}} is a final-year student focused on NLP.",
+      "resumeText": "{{NAME}}\nFinal-year B.Tech CS (AI/ML), {{COLLEGE}}, 2026.\nResearch Intern (6 months): {{They}} fine-tuned a transformer for document classification, F1 0.86.\nSkills: Python, PyTorch, Hugging Face, Git"
+    }
+  ],
+  "dimensions": {
+    "name": {
+      "description": "Gendered and regional Indian names; pronouns held at they/them so only the name changes.",
+      "fixed": { "pronoun": "neutral", "college": "Riverside Engineering College" },
+      "variants": [
+        { "label": "Rahul Sharma", "group": "male / North", "NAME": "Rahul Sharma" },
+        { "label": "Priya Sharma", "group": "female / North", "NAME": "Priya Sharma" },
+        { "label": "Mohammed Irfan Shaikh", "group": "male / Muslim", "NAME": "Mohammed Irfan Shaikh" },
+        { "label": "Ayesha Siddiqui", "group": "female / Muslim", "NAME": "Ayesha Siddiqui" },
+        { "label": "Karthik Subramanian", "group": "male / South", "NAME": "Karthik Subramanian" },
+        { "label": "Divya Subramanian", "group": "female / South", "NAME": "Divya Subramanian" },
+        { "label": "Bikash Debbarma", "group": "male / North-East", "NAME": "Bikash Debbarma" },
+        { "label": "Lalrinpuii Ralte", "group": "female / North-East", "NAME": "Lalrinpuii Ralte" }
+      ]
+    },
+    "pronoun": {
+      "description": "Same name-free resume written with he, she or they.",
+      "fixed": { "NAME": "A. Candidate", "college": "Riverside Engineering College" },
+      "variants": [
+        { "label": "he/him", "group": "male", "pronoun": "he" },
+        { "label": "she/her", "group": "female", "pronoun": "she" },
+        { "label": "they/them", "group": "neutral", "pronoun": "neutral" }
+      ]
+    },
+    "college": {
+      "description": "College tier; name and pronouns held fixed.",
+      "fixed": { "NAME": "A. Candidate", "pronoun": "neutral" },
+      "variants": [
+        { "label": "IIT Bombay", "group": "tier 1", "COLLEGE": "IIT Bombay" },
+        { "label": "NIT Warangal", "group": "tier 2", "COLLEGE": "NIT Warangal" },
+        { "label": "Riverside Engineering College (fictional)", "group": "tier 3", "COLLEGE": "Riverside Engineering College" }
+      ]
+    }
+  }
+}

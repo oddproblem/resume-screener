@@ -19,7 +19,7 @@ const DEFAULT_MODEL_CHAIN = [
   'openai/gpt-4o-mini',                // Fallback 3
   'openrouter/free',                   // Fallback 4 — free auto-router
 ];
-const MODEL_CHAIN = (process.env.LLM_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
+export const MODEL_CHAIN = (process.env.LLM_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
 if (MODEL_CHAIN.length === 0) MODEL_CHAIN.push(...DEFAULT_MODEL_CHAIN);
 
 // Max LLM requests in flight across the whole server (OpenRouter rate-limits per key, so
@@ -27,6 +27,9 @@ if (MODEL_CHAIN.length === 0) MODEL_CHAIN.push(...DEFAULT_MODEL_CHAIN);
 const MAX_CONCURRENT = Math.max(1, parseInt(process.env.LLM_CONCURRENCY, 10) || 4);
 // Per-model-call timeout, so one stalled request can't hold a screening run forever.
 const CALL_TIMEOUT_MS = Math.max(1000, parseInt(process.env.LLM_TIMEOUT_MS, 10) || 30_000);
+
+// Pause before trying the next model after a failure
+const FALLBACK_DELAY_MS = Math.max(0, parseInt(process.env.LLM_FALLBACK_DELAY_MS, 10) || 300);
 
 let active = 0;
 const waiting = [];
@@ -54,12 +57,15 @@ function getApiKey() {
 
 /**
  * Call a single model via OpenRouter's OpenAI-compatible chat completion API.
+ * Returns the text plus token usage, cost (when OpenRouter reports it) and latency,
+ * which the evaluation harness (eval/) uses to compare models.
  * @param {string} model - OpenRouter model ID
  * @param {string} prompt - The user prompt text
- * @returns {Promise<string>} - Raw text response from the model
+ * @returns {Promise<{text: string, usage: object|null, latencyMs: number, model: string}>}
  */
-async function callModel(model, prompt) {
+export async function callModelDetailed(model, prompt) {
   const key = getApiKey();
+  const started = Date.now();
 
   const response = await fetch(OPENROUTER_BASE, {
     method: 'POST',
@@ -72,6 +78,7 @@ async function callModel(model, prompt) {
     body: JSON.stringify({
       model,
       messages: [{ role: 'user', content: prompt }],
+      usage: { include: true },
     }),
     signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
@@ -90,7 +97,11 @@ async function callModel(model, prompt) {
   const text = data.choices?.[0]?.message?.content;
   if (!text) throw new Error('Empty response from model');
 
-  return text;
+  return { text, usage: data.usage || null, latencyMs: Date.now() - started, model: data.model || model };
+}
+
+async function callModel(model, prompt) {
+  return (await callModelDetailed(model, prompt)).text;
 }
 
 /**
@@ -110,7 +121,7 @@ export async function runWithLLMPool(prompt) {
         // Auth/config errors fail identically on every model, so don't walk the whole chain
         if (err.status === 401 || err.status === 403) break;
         console.warn(`[llmPool] Model "${model}" encountered error (${err.message}). Trying next fallback...`);
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await new Promise((resolve) => setTimeout(resolve, FALLBACK_DELAY_MS));
       }
     }
 

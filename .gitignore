@@ -16,3 +16,7 @@ implementation.md
 # test/debug artifacts
 *.txt
 *.pdf
+
+# Evaluation: human labels and generated reports stay local
+eval/labels/labels.csv
+eval/reports/

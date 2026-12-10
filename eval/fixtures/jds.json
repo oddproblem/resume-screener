@@ -1,0 +1,19 @@
+{
+  "jds": [
+    {
+      "id": "j01_ml_engineer",
+      "title": "ML Engineer (LLM applications)",
+      "description": "ML Engineer to build LLM and retrieval (RAG) features. 2+ years of experience shipping ML to production. Required: Python, PyTorch or Transformers, RAG, vector search, evaluation design. Nice to have: FastAPI, AWS, Docker."
+    },
+    {
+      "id": "j02_backend_sde",
+      "title": "Backend Software Engineer",
+      "description": "Backend SDE for a payments platform. 2-5 years experience. Required: Node.js or Go, PostgreSQL, REST API design, Redis, Docker. Nice to have: Kubernetes, distributed systems, idempotency and consistency patterns."
+    },
+    {
+      "id": "j03_data_analyst",
+      "title": "Data Analyst",
+      "description": "Data Analyst for operations. 1+ years experience. Required: SQL, Power BI or Tableau, Excel, stakeholder communication. Nice to have: Python, pandas, statistics."
+    }
+  ]
+}

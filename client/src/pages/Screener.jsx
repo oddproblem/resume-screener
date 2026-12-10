@@ -29,6 +29,8 @@ export default function Screener() {
     results,
     screeningError,
     handleRunScreening,
+    blindMode,
+    setBlindMode,
     verdictFilter,
     setVerdictFilter,
     minScore,
@@ -543,6 +545,20 @@ ${(results || [])
 
               {/* Screening Trigger Button */}
               <div style={{ marginTop: 28 }}>
+                <label
+                  htmlFor="blind-mode-toggle"
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, fontSize: 14, cursor: 'pointer' }}
+                  title="Removes name, gender markers, college names, photo and contact details before the AI scores each resume"
+                >
+                  <input
+                    id="blind-mode-toggle"
+                    type="checkbox"
+                    checked={blindMode}
+                    onChange={(e) => setBlindMode(e.target.checked)}
+                    disabled={isScreening}
+                  />
+                  Blind screening (hide name, gender, college and contact details from the AI)
+                </label>
                 <button
                   type="button"
                   className="btn btn-primary"
