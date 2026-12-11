@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Job from '../models/Job.js';
 import Candidate from '../models/Candidate.js';
 import ScreeningResult from '../models/ScreeningResult.js';
+import { detectInjection } from '../services/injectionGuard.js';
 import { scoreCandidate } from '../services/scorer.js';
 import { requireVisitor } from '../middleware/visitor.js';
 import { bumpVisitor } from '../services/visitorTracker.js';
@@ -137,10 +138,15 @@ router.post('/run', async (req, res) => {
         };
 
         try {
+          // Scan the full resume (the scorer only sees the first 4,000 characters of raw text, and
+          // hidden instructions are often appended at the end). Flags only; scores are untouched.
+          const scan = detectInjection({ ...doc, resumeText: doc.rawText });
+          const flag = scan.flagged ? { injection: scan } : {};
+
           const hit = !unsaved && cachedById.get(String(doc._id));
           if (hit) {
             const { score, verdict, strengths, gaps, justification } = hit;
-            return { candidate, result: { score, verdict, strengths, gaps, justification }, cached: true };
+            return { candidate, result: { score, verdict, strengths, gaps, justification, ...flag }, cached: true };
           }
 
           const scored = await scoreCandidate(jobDescription, {
@@ -168,7 +174,7 @@ router.post('/run', async (req, res) => {
             );
           }
 
-          return { candidate, result: scored };
+          return { candidate, result: { ...scored, ...flag } };
         } catch (err) {
           console.error(`[screening] Failed for ${doc.fileName || doc.name}:`, err.message);
           return { candidate, error: err.message };

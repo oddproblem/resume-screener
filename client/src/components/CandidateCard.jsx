@@ -48,6 +48,7 @@ export default function CandidateCard({
   candidate,
   result,
   rank,
+  tied = false,
   duplicates = [],
   selectable = false,
   selected = false,
@@ -96,7 +97,7 @@ export default function CandidateCard({
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 14, fontWeight: 700, flexShrink: 0,
           }}>
-            #{rank}
+            <span title={tied ? 'Same score as another candidate: shared rank' : undefined}>#{rank}{tied ? '=' : ''}</span>
           </div>
 
           <div className="candidate-card-meta">
@@ -159,6 +160,14 @@ export default function CandidateCard({
           {result.fallback && (
             <span className="osint-pill osint-pill-warn" title="The AI model was unavailable, so this score is a keyword-based estimate">
               Offline estimate
+            </span>
+          )}
+          {result.injection?.flagged && (
+            <span
+              className="osint-pill osint-pill-bad"
+              title={`This resume contains text aimed at the AI screener, e.g. "${result.injection.findings?.[0]?.snippet || ''}". The score was not adjusted; review it manually.`}
+            >
+              Instructions to the AI found in resume
             </span>
           )}
           {mailInfo && (

@@ -1,3 +1,4 @@
+import { competitionRanks, rankKey } from '../utils/ranking';
 import { useState } from 'react';
 import { Layers, FileText, ArrowRight, Download, Search, RefreshCw, Building2, ShieldCheck, AlertTriangle, Trash2, Mail, Check, Lock, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -77,6 +78,8 @@ export default function Screener() {
   };
 
   // Filtered results
+  // Ranks come from the full list so filters don't renumber them, and ties share a rank
+  const ranks = competitionRanks(results || []);
   const filteredResults = (results || []).filter(({ candidate, result }) => {
     if (!result) return false;
     if (verdictFilter !== 'ALL' && result.verdict !== verdictFilter) return false;
@@ -162,8 +165,8 @@ export default function Screener() {
       'Extracted Skills',
     ];
 
-    const rows = exportData.map(({ candidate, result }, index) => [
-      index + 1,
+    const rows = exportData.map(({ candidate, result }) => [
+      (() => { const r = ranks.get(rankKey({ candidate })); return r ? `${r.rank}${r.tied ? '=' : ''}` : ''; })(),
       clean(candidate?.name || candidate?.fileName),
       clean(candidate?.email || 'N/A'),
       clean(candidate?.fileName || ''),
@@ -758,7 +761,8 @@ ${(results || [])
                       key={candidate._id || index}
                       candidate={candidate}
                       result={result}
-                      rank={index + 1}
+                      rank={ranks.get(rankKey({ candidate }))?.rank ?? index + 1}
+                      tied={ranks.get(rankKey({ candidate }))?.tied ?? false}
                       duplicates={duplicateMap.get(candidate._id) || []}
                       selectable={isStoredId(String(candidate._id))}
                       selected={selectedIds.has(String(candidate._id))}

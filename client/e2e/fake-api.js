@@ -19,6 +19,7 @@ export async function installFakeApi(page, opts = {}) {
     user: opts.user ?? null,
     requests: [],              // { method, path, body }
     scores: opts.scores ?? {}, // candidate name -> score
+    injectionFor: opts.injectionFor ?? {}, // candidate name -> flagged snippet
     screeningFails: !!opts.screeningFails,
     uploadFails: !!opts.uploadFails,
     lastScreening: null,
@@ -83,9 +84,13 @@ export async function installFakeApi(page, opts = {}) {
       return json(route, {
         results: [...stored, ...inline].map((c) => {
           const score = state.scores[c.name] ?? 6;
+          const injection = state.injectionFor?.[c.name];
           return {
             candidate: c,
-            result: { score, verdict: verdictFor(score), strengths: ['Relevant stack'], gaps: ['Fake gap'], justification: `Scripted score ${score}.` },
+            result: {
+              score, verdict: verdictFor(score), strengths: ['Relevant stack'], gaps: ['Fake gap'], justification: `Scripted score ${score}.`,
+              ...(injection && { injection: { flagged: true, findings: [{ field: 'resumeText', rule: 'override_instructions', snippet: injection }] } }),
+            },
           };
         }),
       });
