@@ -341,6 +341,28 @@ cd server && npm test     # 40 tests, node:test, no network
 
 They cover JSON parsing and the scoring prompt (`scorer.js`), the LLM fallback chain with a mocked `fetch` (`llmPool.js`), the SSRF guard (`isPrivateIp` / `assertPublicHost`: private, loopback, link-local, IPv4-mapped IPv6 and NAT64 addresses), blind-mode stripping, the evaluation statistics (Spearman, Krippendorff's alpha) and duplicate-candidate detection. GitHub Actions runs them, plus both evaluation scripts in dry-run mode, on every push.
 
+### End-to-end tests (Playwright)
+
+```bash
+cd client
+npx playwright install chromium   # first time only
+npm run test:e2e                  # 7 tests, about 20 s; npm run test:e2e:ui to watch them
+```
+
+These drive a real Chromium browser through the real React app. The backend is a scripted fake (`client/e2e/fake-api.js`) served through Playwright's request interception, so a run needs no MongoDB, makes no LLM calls and sends no email, and every response is the same on every run. The server's own logic is covered by the unit tests above. The two suites meet at the API contract, which the fake records so each test can assert exactly what the UI sent.
+
+| Test | What breaks if it fails |
+|---|---|
+| Uploaded resumes are scored and ranked best-first | Candidates shown in the wrong order, or resume text re-sent instead of stored IDs |
+| Blind screening flag reaches the API | The blind-mode checkbox shows as on while names are still sent to the AI |
+| All LLMs fail | Keyword estimates shown as if they were AI scores |
+| Server down during upload | Resumes that were never saved look saved and mailable |
+| Guest must verify an email before mailing; split is correct | Mail sent without a verified sender, or next-round and regret lists swapped |
+| Wrong one-time code | A failed sign-in still opens the mail window |
+| Background check needs consent every run | An OSINT check runs on a candidate without recorded consent (DPDP Act) |
+
+Each test was checked against a deliberately broken build: removing the blind flag or the consent gate makes the matching test fail. GitHub Actions runs the suite on every push and uploads a Playwright trace when a test fails.
+
 ---
 
 ## Tech stack
