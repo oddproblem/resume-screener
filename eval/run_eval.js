@@ -136,4 +136,5 @@ for (const p of summaries[0].byPair) {
 }
 L.push('', 'Raw calls: `' + path.relative(ROOT, outPath.replace(/\.md$/, '.raw.jsonl')) + '`.');
 fs.writeFileSync(outPath, L.join('\n') + '\n');
+fs.writeFileSync(outPath.replace(/\.md$/, '.summary.json'), JSON.stringify({ check: 'eval', dry, humanAlpha, raters: raters.length, models: summaries.map((x) => ({ model: x.model, failRate: x.failRate, meanSd: x.meanSd, p50: x.p50, costPerScore: x.costPerScore, rho: x.rho })) }) + '\n');
 console.log(`Report written to ${path.relative(ROOT, outPath)}`);

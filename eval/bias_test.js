@@ -146,4 +146,5 @@ for (const dim of Object.keys(spec.dimensions)) {
 }
 L.push('Raw calls: `' + path.relative(ROOT, outPath.replace(/\.md$/, '.raw.jsonl')) + '`.');
 fs.writeFileSync(outPath, L.join('\n') + '\n');
+fs.writeFileSync(outPath.replace(/\.md$/, '.summary.json'), JSON.stringify({ check: 'bias', dry, rows: Object.entries(results).map(([k, v]) => ({ dim: k.split('|')[0], mode: k.split('|')[1], meanAbs: v.meanAbs, noise: v.noise })) }) + '\n');
 console.log(`Report written to ${outPath}`);

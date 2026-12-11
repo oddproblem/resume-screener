@@ -23,10 +23,8 @@ jobs:
         working-directory: server
       - run: npm test
         working-directory: server
-      - name: Evaluation pipelines (offline dry run)
-        run: |
-          node eval/run_eval.js --dry --runs 2 --out /tmp/eval-dry.md
-          node eval/bias_test.js --dry --runs 1 --out /tmp/bias-dry.md
+      - name: Evaluation pipelines (offline dry run of all checks)
+        run: node eval/run_all.js --dry --runs 1
 
   e2e-tests:
     runs-on: ubuntu-latest

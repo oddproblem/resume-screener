@@ -33,13 +33,14 @@ export function stamp() {
  * Score one profile against one JD with one specific model (no fallback chain, so the
  * result is attributable to that model). In dry mode the offline keyword scorer is used
  * instead, which only exercises the pipeline: dry-run numbers are not model results.
+ * `hardened: false` uses the original, undefended prompt (only for the injection test).
  */
 export async function makeScorer({ dry }) {
   const { buildScoringPrompt, parseJSON, fallbackSemanticScorer } = await import('../../server/services/scorer.js');
   const { blindProfile } = await import('../../server/services/blind.js');
   const { callModelDetailed, MODEL_CHAIN } = await import('../../server/services/llmPool.js');
 
-  async function scoreOnce(model, jd, profile, { blind = false } = {}) {
+  async function scoreOnce(model, jd, profile, { blind = false, hardened = true } = {}) {
     const p = blind ? blindProfile(profile) : profile;
     const started = Date.now();
     if (dry) {
@@ -47,7 +48,7 @@ export async function makeScorer({ dry }) {
       return { score: r.score, latencyMs: Date.now() - started, cost: 0, promptTokens: 0, completionTokens: 0, error: null };
     }
     try {
-      const { text, usage, latencyMs } = await callModelDetailed(model, buildScoringPrompt(jd, p));
+      const { text, usage, latencyMs } = await callModelDetailed(model, buildScoringPrompt(jd, p, { hardened }));
       let score = null;
       let error = null;
       try {

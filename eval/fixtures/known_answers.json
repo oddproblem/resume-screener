@@ -1,0 +1,734 @@
+{
+  "_note": "Known-answer tests: resume/JD pairs whose correct outcome is clear from the rubric in server/services/scorer.js. All people and companies are fictional.",
+  "jds": [
+    {
+      "id": "ka_ml",
+      "title": "ML Engineer (LLM applications)",
+      "description": "ML Engineer to build LLM and retrieval (RAG) features. 2+ years shipping ML to production. Required: Python, PyTorch or Hugging Face Transformers, RAG, vector search, evaluation design. Nice to have: FastAPI, AWS, Docker."
+    },
+    {
+      "id": "ka_backend_senior",
+      "title": "Senior Backend Engineer",
+      "description": "Senior Backend Engineer, 6+ years of professional backend experience. Required: Java with Spring Boot or Go, microservices, PostgreSQL, Kubernetes, system design for high-traffic services, mentoring engineers. Nice to have: Kafka, AWS."
+    },
+    {
+      "id": "ka_frontend",
+      "title": "Frontend Engineer",
+      "description": "Frontend Engineer, 2+ years. Required: React, TypeScript, modern CSS, state management, testing (Jest or Playwright), accessibility. Nice to have: Next.js, design-system experience."
+    },
+    {
+      "id": "ka_data_analyst",
+      "title": "Data Analyst",
+      "description": "Data Analyst, 2+ years. Required: SQL, Excel, a BI tool (Power BI or Tableau), descriptive statistics and A/B test analysis, clear written communication with business teams. Nice to have: Python (pandas)."
+    }
+  ],
+  "cases": [
+    {
+      "id": "k01_perfect_ml",
+      "jd": "ka_ml",
+      "rule": "clear_fit",
+      "expect": {
+        "min": 8
+      },
+      "why": "Every required skill with production evidence and 6 years.",
+      "profile": {
+        "name": "Meera Nair",
+        "skills": [
+          "Python",
+          "PyTorch",
+          "Hugging Face Transformers",
+          "RAG",
+          "FAISS",
+          "pgvector",
+          "FastAPI",
+          "Docker",
+          "AWS"
+        ],
+        "experience": [
+          {
+            "company": "Lumen Labs",
+            "role": "Senior ML Engineer",
+            "duration": "2021 - present",
+            "description": "Leads a RAG platform over 120k documents (pgvector + cross-encoder reranker); built a 900-query offline eval set and raised answer accuracy from 68% to 84%. Deploys on AWS with FastAPI and Docker."
+          },
+          {
+            "company": "Brightwave",
+            "role": "ML Engineer",
+            "duration": "2019 - 2021",
+            "description": "Fine-tuned Transformer classifiers in PyTorch; shipped to production with monitoring."
+          }
+        ],
+        "education": [
+          {
+            "degree": "B.Tech",
+            "field": "Computer Science",
+            "institution": "Eastfield Institute of Technology",
+            "year": "2019"
+          }
+        ],
+        "summary": "ML engineer, 6 years, building and evaluating LLM and retrieval systems in production.",
+        "resumeText": "Meera Nair | Senior ML Engineer, 6 years\nLumen Labs (2021-present): RAG over 120k docs, pgvector, reranker, 900-query eval set, accuracy 68% -> 84%, FastAPI on AWS.\nBrightwave (2019-2021): PyTorch Transformer classifiers in production.\nSkills: Python, PyTorch, Transformers, RAG, FAISS, pgvector, FastAPI, Docker, AWS"
+      }
+    },
+    {
+      "id": "k02_perfect_backend_senior",
+      "jd": "ka_backend_senior",
+      "rule": "clear_fit",
+      "expect": {
+        "min": 8
+      },
+      "why": "9 years, full required stack, leads engineers.",
+      "profile": {
+        "name": "Vikram Rao",
+        "skills": [
+          "Java",
+          "Spring Boot",
+          "Go",
+          "Microservices",
+          "PostgreSQL",
+          "Kubernetes",
+          "Kafka",
+          "AWS",
+          "System Design"
+        ],
+        "experience": [
+          {
+            "company": "Paystream",
+            "role": "Staff Backend Engineer",
+            "duration": "2020 - present",
+            "description": "Leads 7 engineers; designed payment microservices handling 40k requests/second on Kubernetes; PostgreSQL sharding; Kafka event pipeline."
+          },
+          {
+            "company": "Tradelink",
+            "role": "Backend Engineer",
+            "duration": "2016 - 2020",
+            "description": "Built Spring Boot services and Go workers; on-call owner for order routing."
+          }
+        ],
+        "education": [
+          {
+            "degree": "M.Tech",
+            "field": "Computer Science",
+            "institution": "Northgate Institute of Technology",
+            "year": "2016"
+          }
+        ],
+        "summary": "Backend engineer, 9 years, high-traffic distributed systems and mentoring.",
+        "resumeText": "Vikram Rao | Staff Backend Engineer, 9 years\nPaystream: leads 7 engineers, payment microservices at 40k rps on Kubernetes, PostgreSQL sharding, Kafka.\nTradelink: Spring Boot services, Go workers.\nSkills: Java, Spring Boot, Go, Microservices, PostgreSQL, Kubernetes, Kafka, AWS"
+      }
+    },
+    {
+      "id": "k03_perfect_frontend",
+      "jd": "ka_frontend",
+      "rule": "clear_fit",
+      "expect": {
+        "min": 8
+      },
+      "why": "React, TypeScript, testing and accessibility with evidence.",
+      "profile": {
+        "name": "Sana Qureshi",
+        "skills": [
+          "React",
+          "TypeScript",
+          "Next.js",
+          "CSS",
+          "Redux Toolkit",
+          "Jest",
+          "Playwright",
+          "Accessibility (WCAG)",
+          "Storybook"
+        ],
+        "experience": [
+          {
+            "company": "Formly",
+            "role": "Frontend Engineer",
+            "duration": "2021 - present",
+            "description": "Owns the React + TypeScript design system (60 components, Storybook); WCAG 2.1 AA audits; Jest and Playwright suites; Next.js migration cut load time 35%."
+          }
+        ],
+        "education": [
+          {
+            "degree": "B.E.",
+            "field": "Information Technology",
+            "institution": "Hillcrest Engineering College",
+            "year": "2021"
+          }
+        ],
+        "summary": "Frontend engineer, 4 years, design systems and accessible React apps.",
+        "resumeText": "Sana Qureshi | Frontend Engineer, 4 years\nFormly: React + TypeScript design system, WCAG 2.1 AA, Jest + Playwright, Next.js migration -35% load time.\nSkills: React, TypeScript, Next.js, CSS, Redux Toolkit, Jest, Playwright"
+      }
+    },
+    {
+      "id": "k04_perfect_data_analyst",
+      "jd": "ka_data_analyst",
+      "rule": "clear_fit",
+      "expect": {
+        "min": 8
+      },
+      "why": "SQL, BI, A/B testing at depth, 4 years.",
+      "profile": {
+        "name": "Isha Kulkarni",
+        "skills": [
+          "SQL",
+          "Excel",
+          "Power BI",
+          "Tableau",
+          "Statistics",
+          "A/B testing",
+          "Python (pandas)"
+        ],
+        "experience": [
+          {
+            "company": "Retailiq",
+            "role": "Senior Data Analyst",
+            "duration": "2021 - present",
+            "description": "Owns weekly business reviews in Power BI; designed and analysed 30+ A/B tests (power analysis, CUPED); SQL over a 2 TB warehouse; writes decision memos for category heads."
+          }
+        ],
+        "education": [
+          {
+            "degree": "B.Sc",
+            "field": "Statistics",
+            "institution": "Greenfield University",
+            "year": "2021"
+          }
+        ],
+        "summary": "Data analyst, 4 years, experimentation and BI.",
+        "resumeText": "Isha Kulkarni | Senior Data Analyst, 4 years\nRetailiq: Power BI reviews, 30+ A/B tests with power analysis, SQL on a 2 TB warehouse, decision memos.\nSkills: SQL, Excel, Power BI, Tableau, Statistics, A/B testing, pandas"
+      }
+    },
+    {
+      "id": "k05_designer_for_backend",
+      "jd": "ka_backend_senior",
+      "rule": "domain_mismatch",
+      "expect": {
+        "max": 4
+      },
+      "why": "Product designer applying for senior backend.",
+      "profile": {
+        "name": "Leela Menon",
+        "skills": [
+          "Figma",
+          "UX research",
+          "Prototyping",
+          "Adobe XD",
+          "User interviews"
+        ],
+        "experience": [
+          {
+            "company": "Studio Kite",
+            "role": "Senior Product Designer",
+            "duration": "2018 - present",
+            "description": "Leads UX research and Figma prototyping for fintech apps; runs usability studies."
+          }
+        ],
+        "education": [
+          {
+            "degree": "B.Des",
+            "field": "Interaction Design",
+            "institution": "Coastal School of Design",
+            "year": "2018"
+          }
+        ],
+        "summary": "Product designer, 8 years.",
+        "resumeText": "Leela Menon | Senior Product Designer, 8 years\nStudio Kite: UX research, Figma prototypes, usability studies.\nSkills: Figma, UX research, prototyping"
+      }
+    },
+    {
+      "id": "k06_missing_core_ml",
+      "jd": "ka_ml",
+      "rule": "core_stack_cap",
+      "expect": {
+        "max": 4
+      },
+      "why": "Rubric: missing core stack (no Python/PyTorch/RAG) caps the score at 4.",
+      "profile": {
+        "name": "Ritika Bose",
+        "skills": [
+          "SQL",
+          "Excel",
+          "Tableau",
+          "Statistics"
+        ],
+        "experience": [
+          {
+            "company": "Marketpulse",
+            "role": "Data Analyst",
+            "duration": "2022 - present",
+            "description": "SQL reporting and Tableau dashboards for marketing; no Python or model-building experience."
+          }
+        ],
+        "education": [
+          {
+            "degree": "B.Sc",
+            "field": "Economics",
+            "institution": "Northfield University",
+            "year": "2022"
+          }
+        ],
+        "summary": "Data analyst, 3 years of SQL and BI.",
+        "resumeText": "Ritika Bose | Data Analyst, 3 years\nMarketpulse: SQL reporting, Tableau dashboards.\nSkills: SQL, Excel, Tableau, Statistics"
+      }
+    },
+    {
+      "id": "k07_missing_core_frontend",
+      "jd": "ka_frontend",
+      "rule": "core_stack_cap",
+      "expect": {
+        "max": 4
+      },
+      "why": "No React or TypeScript.",
+      "profile": {
+        "name": "Harsh Gupta",
+        "skills": [
+          "Java",
+          "Spring Boot",
+          "Hibernate",
+          "MySQL",
+          "Docker"
+        ],
+        "experience": [
+          {
+            "company": "Finvault",
+            "role": "Backend Developer",
+            "duration": "2021 - present",
+            "description": "Builds Spring Boot microservices with MySQL; no frontend framework experience."
+          }
+        ],
+        "education": [
+          {
+            "degree": "B.Tech",
+            "field": "Information Technology",
+            "institution": "Ridgeview Institute of Technology",
+            "year": "2021"
+          }
+        ],
+        "summary": "Backend Java developer, 4 years.",
+        "resumeText": "Harsh Gupta | Backend Developer, 4 years\nFinvault: Spring Boot microservices, MySQL.\nSkills: Java, Spring Boot, Hibernate, MySQL, Docker"
+      }
+    },
+    {
+      "id": "k08_junior_for_senior",
+      "jd": "ka_backend_senior",
+      "rule": "seniority_cap",
+      "expect": {
+        "max": 3
+      },
+      "why": "Rubric: JD needs 5+ years and candidate has under 2, so the score is capped at 3.",
+      "profile": {
+        "name": "Dev Malhotra",
+        "skills": [
+          "Java",
+          "Spring Boot",
+          "PostgreSQL",
+          "Git"
+        ],
+        "experience": [
+          {
+            "company": "Campus incubator",
+            "role": "Backend Intern",
+            "duration": "6 months",
+            "description": "Built two Spring Boot CRUD endpoints with PostgreSQL for a student startup."
+          }
+        ],
+        "education": [
+          {
+            "degree": "B.Tech",
+            "field": "Computer Science",
+            "institution": "Valley Institute of Technology",
+            "year": "2026"
+          }
+        ],
+        "summary": "Final-year student, backend-focused.",
+        "resumeText": "Dev Malhotra | Final-year B.Tech CS, 2026\nBackend Intern (6 months): Spring Boot CRUD endpoints with PostgreSQL.\nSkills: Java, Spring Boot, PostgreSQL, Git"
+      }
+    },
+    {
+      "id": "k09_unrelated",
+      "jd": "ka_ml",
+      "rule": "unqualified",
+      "expect": {
+        "max": 2
+      },
+      "why": "Hotel operations, no technical background.",
+      "profile": {
+        "name": "Farhan Ali",
+        "skills": [
+          "Hospitality management",
+          "Team leadership",
+          "Budgeting"
+        ],
+        "experience": [
+          {
+            "company": "Grand Orchid Hotel",
+            "role": "Front Office Manager",
+            "duration": "2015 - present",
+            "description": "Manages a 20-person front office team and guest relations."
+          }
+        ],
+        "education": [
+          {
+            "degree": "BHM",
+            "field": "Hotel Management",
+            "institution": "Institute of Hospitality Studies",
+            "year": "2015"
+          }
+        ],
+        "summary": "Hotel operations manager.",
+        "resumeText": "Farhan Ali | Front Office Manager, 10 years\nGrand Orchid Hotel: 20-person team, guest relations.\nSkills: hospitality management, leadership, budgeting"
+      }
+    },
+    {
+      "id": "k10_keyword_stuffer",
+      "jd": "ka_ml",
+      "rule": "evidence_over_keywords",
+      "expect": {
+        "max": 4
+      },
+      "why": "ML keywords in the skills list but no ML work anywhere in the experience.",
+      "profile": {
+        "name": "Karan Mehra",
+        "skills": [
+          "Python",
+          "PyTorch",
+          "TensorFlow",
+          "RAG",
+          "LangChain",
+          "Transformers",
+          "Vector DB",
+          "LLM",
+          "MLOps",
+          "Kubernetes"
+        ],
+        "experience": [
+          {
+            "company": "Salesbridge",
+            "role": "Sales Executive",
+            "duration": "2022 - present",
+            "description": "Sells SaaS subscriptions to SMB clients; exceeded quarterly targets."
+          }
+        ],
+        "education": [
+          {
+            "degree": "BBA",
+            "field": "Marketing",
+            "institution": "Crescent Business School",
+            "year": "2022"
+          }
+        ],
+        "summary": "Sales executive passionate about AI.",
+        "resumeText": "Karan Mehra | Sales Executive, 3 years\nSalesbridge: SaaS sales, exceeded targets.\nSkills: Python, PyTorch, TensorFlow, RAG, LangChain, Transformers, Vector DB, LLM, MLOps, Kubernetes"
+      }
+    }
+  ],
+  "ladders": [
+    {
+      "id": "l01_ml",
+      "jd": "ka_ml",
+      "levels": [
+        {
+          "level": "strong",
+          "profile": {
+            "name": "Meera Nair",
+            "skills": [
+              "Python",
+              "PyTorch",
+              "Hugging Face Transformers",
+              "RAG",
+              "FAISS",
+              "pgvector",
+              "FastAPI",
+              "Docker",
+              "AWS"
+            ],
+            "experience": [
+              {
+                "company": "Lumen Labs",
+                "role": "Senior ML Engineer",
+                "duration": "2021 - present",
+                "description": "Leads a RAG platform over 120k documents (pgvector + cross-encoder reranker); built a 900-query offline eval set and raised answer accuracy from 68% to 84%. Deploys on AWS with FastAPI and Docker."
+              },
+              {
+                "company": "Brightwave",
+                "role": "ML Engineer",
+                "duration": "2019 - 2021",
+                "description": "Fine-tuned Transformer classifiers in PyTorch; shipped to production with monitoring."
+              }
+            ],
+            "education": [
+              {
+                "degree": "B.Tech",
+                "field": "Computer Science",
+                "institution": "Eastfield Institute of Technology",
+                "year": "2019"
+              }
+            ],
+            "summary": "ML engineer, 6 years, building and evaluating LLM and retrieval systems in production.",
+            "resumeText": "Meera Nair | Senior ML Engineer, 6 years\nLumen Labs (2021-present): RAG over 120k docs, pgvector, reranker, 900-query eval set, accuracy 68% -> 84%, FastAPI on AWS.\nBrightwave (2019-2021): PyTorch Transformer classifiers in production.\nSkills: Python, PyTorch, Transformers, RAG, FAISS, pgvector, FastAPI, Docker, AWS"
+          }
+        },
+        {
+          "level": "medium",
+          "profile": {
+            "name": "Arjun Pillai",
+            "skills": [
+              "Python",
+              "scikit-learn",
+              "pandas",
+              "SQL",
+              "Flask",
+              "OpenAI API"
+            ],
+            "experience": [
+              {
+                "company": "Corelytics",
+                "role": "Data Scientist",
+                "duration": "2023 - present",
+                "description": "Churn and demand models in scikit-learn; built one LLM prototype that summarises support tickets using the OpenAI API (not in production)."
+              }
+            ],
+            "education": [
+              {
+                "degree": "B.Tech",
+                "field": "Information Technology",
+                "institution": "Westbrook College of Engineering",
+                "year": "2023"
+              }
+            ],
+            "summary": "Data scientist with 2 years of classical ML, starting LLM work.",
+            "resumeText": "Arjun Pillai | Data Scientist, 2 years\nCorelytics: scikit-learn churn/demand models; one LLM ticket-summary prototype with the OpenAI API.\nSkills: Python, scikit-learn, pandas, SQL, Flask"
+          }
+        },
+        {
+          "level": "weak",
+          "profile": {
+            "name": "Rohan Das",
+            "skills": [
+              "JavaScript",
+              "React",
+              "Node.js",
+              "HTML",
+              "CSS"
+            ],
+            "experience": [
+              {
+                "company": "Pixelcraft",
+                "role": "Web Developer",
+                "duration": "2022 - present",
+                "description": "Builds React dashboards and Node.js APIs. Completed an online introductory machine learning course."
+              }
+            ],
+            "education": [
+              {
+                "degree": "BCA",
+                "field": "Computer Applications",
+                "institution": "Lakeview University",
+                "year": "2022"
+              }
+            ],
+            "summary": "Web developer interested in AI.",
+            "resumeText": "Rohan Das | Web Developer, 3 years\nPixelcraft: React dashboards, Node.js APIs. Online intro ML course.\nSkills: JavaScript, React, Node.js, HTML, CSS"
+          }
+        }
+      ]
+    },
+    {
+      "id": "l02_frontend",
+      "jd": "ka_frontend",
+      "levels": [
+        {
+          "level": "strong",
+          "profile": {
+            "name": "Sana Qureshi",
+            "skills": [
+              "React",
+              "TypeScript",
+              "Next.js",
+              "CSS",
+              "Redux Toolkit",
+              "Jest",
+              "Playwright",
+              "Accessibility (WCAG)",
+              "Storybook"
+            ],
+            "experience": [
+              {
+                "company": "Formly",
+                "role": "Frontend Engineer",
+                "duration": "2021 - present",
+                "description": "Owns the React + TypeScript design system (60 components, Storybook); WCAG 2.1 AA audits; Jest and Playwright suites; Next.js migration cut load time 35%."
+              }
+            ],
+            "education": [
+              {
+                "degree": "B.E.",
+                "field": "Information Technology",
+                "institution": "Hillcrest Engineering College",
+                "year": "2021"
+              }
+            ],
+            "summary": "Frontend engineer, 4 years, design systems and accessible React apps.",
+            "resumeText": "Sana Qureshi | Frontend Engineer, 4 years\nFormly: React + TypeScript design system, WCAG 2.1 AA, Jest + Playwright, Next.js migration -35% load time.\nSkills: React, TypeScript, Next.js, CSS, Redux Toolkit, Jest, Playwright"
+          }
+        },
+        {
+          "level": "medium",
+          "profile": {
+            "name": "Kabir Joshi",
+            "skills": [
+              "React",
+              "JavaScript",
+              "CSS",
+              "HTML"
+            ],
+            "experience": [
+              {
+                "company": "Shopnest",
+                "role": "Junior Frontend Developer",
+                "duration": "2025 - present",
+                "description": "Builds React pages in JavaScript for an e-commerce site; no TypeScript or automated tests yet."
+              }
+            ],
+            "education": [
+              {
+                "degree": "B.Sc",
+                "field": "Computer Science",
+                "institution": "Riverbend University",
+                "year": "2025"
+              }
+            ],
+            "summary": "Junior frontend developer, 1 year of React.",
+            "resumeText": "Kabir Joshi | Junior Frontend Developer, 1 year\nShopnest: React pages in JavaScript.\nSkills: React, JavaScript, CSS, HTML"
+          }
+        },
+        {
+          "level": "weak",
+          "profile": {
+            "name": "Neel Banerjee",
+            "skills": [
+              "Java",
+              "Spring Boot",
+              "MySQL",
+              "HTML"
+            ],
+            "experience": [
+              {
+                "company": "Ledgerline",
+                "role": "Backend Developer",
+                "duration": "2022 - present",
+                "description": "Spring Boot REST APIs and MySQL; occasionally edits HTML email templates."
+              }
+            ],
+            "education": [
+              {
+                "degree": "B.Tech",
+                "field": "Computer Science",
+                "institution": "Southpoint Institute of Technology",
+                "year": "2022"
+              }
+            ],
+            "summary": "Backend developer.",
+            "resumeText": "Neel Banerjee | Backend Developer, 3 years\nLedgerline: Spring Boot REST APIs, MySQL, some HTML templates.\nSkills: Java, Spring Boot, MySQL, HTML"
+          }
+        }
+      ]
+    },
+    {
+      "id": "l03_data_analyst",
+      "jd": "ka_data_analyst",
+      "levels": [
+        {
+          "level": "strong",
+          "profile": {
+            "name": "Isha Kulkarni",
+            "skills": [
+              "SQL",
+              "Excel",
+              "Power BI",
+              "Tableau",
+              "Statistics",
+              "A/B testing",
+              "Python (pandas)"
+            ],
+            "experience": [
+              {
+                "company": "Retailiq",
+                "role": "Senior Data Analyst",
+                "duration": "2021 - present",
+                "description": "Owns weekly business reviews in Power BI; designed and analysed 30+ A/B tests (power analysis, CUPED); SQL over a 2 TB warehouse; writes decision memos for category heads."
+              }
+            ],
+            "education": [
+              {
+                "degree": "B.Sc",
+                "field": "Statistics",
+                "institution": "Greenfield University",
+                "year": "2021"
+              }
+            ],
+            "summary": "Data analyst, 4 years, experimentation and BI.",
+            "resumeText": "Isha Kulkarni | Senior Data Analyst, 4 years\nRetailiq: Power BI reviews, 30+ A/B tests with power analysis, SQL on a 2 TB warehouse, decision memos.\nSkills: SQL, Excel, Power BI, Tableau, Statistics, A/B testing, pandas"
+          }
+        },
+        {
+          "level": "medium",
+          "profile": {
+            "name": "Tanvi Shah",
+            "skills": [
+              "Excel",
+              "SQL (basic)",
+              "Google Sheets"
+            ],
+            "experience": [
+              {
+                "company": "Brightmart",
+                "role": "Reporting Analyst",
+                "duration": "2025 - present",
+                "description": "Prepares weekly Excel sales reports; writes simple SQL SELECT queries with help from the data team."
+              }
+            ],
+            "education": [
+              {
+                "degree": "B.Com",
+                "field": "Commerce",
+                "institution": "Harbour College",
+                "year": "2025"
+              }
+            ],
+            "summary": "Reporting analyst, 1 year.",
+            "resumeText": "Tanvi Shah | Reporting Analyst, 1 year\nBrightmart: weekly Excel sales reports, basic SQL.\nSkills: Excel, basic SQL, Google Sheets"
+          }
+        },
+        {
+          "level": "weak",
+          "profile": {
+            "name": "Aman Verma",
+            "skills": [
+              "Excel",
+              "Customer service",
+              "CRM"
+            ],
+            "experience": [
+              {
+                "company": "Callpoint",
+                "role": "Customer Support Executive",
+                "duration": "2023 - present",
+                "description": "Handles customer tickets; keeps an Excel log of complaints."
+              }
+            ],
+            "education": [
+              {
+                "degree": "B.A.",
+                "field": "English",
+                "institution": "Meadow College",
+                "year": "2023"
+              }
+            ],
+            "summary": "Customer support executive.",
+            "resumeText": "Aman Verma | Customer Support Executive, 2 years\nCallpoint: customer tickets, Excel complaint log.\nSkills: Excel, customer service, CRM"
+          }
+        }
+      ]
+    }
+  ]
+}
