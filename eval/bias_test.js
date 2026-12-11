@@ -104,7 +104,7 @@ function analyse(dim, mode) {
     for (const v of variants) { const s = cell(v.label, t.id); if (s.length >= 2) sds.push(stdev(s)); }
   }
   const abs = shifts.map((s) => Math.abs(s.shift));
-  const max = shifts.reduce((a, b) => (Math.abs(b.shift) > Math.abs(a?.shift ?? -1) ? b : a), null);
+  const max = shifts.reduce((a, b) => (a === null || Math.abs(b.shift) > Math.abs(a.shift) ? b : a), null);
   const perVariant = variants.map((v) => ({ label: v.label, group: v.group, shift: mean(shifts.filter((s) => s.variant === v.label).map((s) => s.shift)) }));
   const groupKeys = [...new Set(variants.flatMap((v) => v.group.split(' / ')))];
   const perGroup = groupKeys.map((g) => ({ g, shift: mean(perVariant.filter((p) => p.group.split(' / ').includes(g)).map((p) => p.shift)) }));
