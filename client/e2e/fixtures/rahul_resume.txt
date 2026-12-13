@@ -1,0 +1,5 @@
+Rahul Verma
+rahul.verma@contoso.dev
+Junior web developer, 1 year of HTML, CSS and basic JavaScript.
+Skills: HTML5, CSS3, JavaScript
+Education: BCA

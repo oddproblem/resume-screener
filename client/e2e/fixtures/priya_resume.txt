@@ -1,0 +1,6 @@
+Priya Raman
+priya.raman@example.org
+Senior Full-Stack Engineer with 6 years building React, TypeScript and Node.js products.
+Skills: React, TypeScript, Node.js, Express, PostgreSQL, Docker, Kubernetes, AWS
+Experience: Senior Engineer at Northwind Labs (2021-2026); Engineer at Contoso (2019-2021)
+Education: B.Tech Computer Science
