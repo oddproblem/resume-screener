@@ -69,9 +69,9 @@ Logged-in recruiters get persistent storage via MongoDB + GridFS. Guest mode wor
 ┌─────────────────┐      ┌────────────────────────────────────┐
 │  MongoDB Atlas  │      │          OpenRouter API             │
 │                 │      │                                     │
-│  candidates     │      │  Primary:  claude-haiku-5.5         │
-│  jobs           │      │  Fallback: gemini-3.1-flash-lite    │
-│  screenings     │      │           gpt-4o-mini               │
+│  candidates     │      │  Primary:  gemini-3.1-flash-lite    │
+│  jobs           │      │  Fallback: gpt-4o-mini              │
+│  screenings     │      │           claude-haiku-5.5          │
 │  sessions       │      │           openrouter/free           │
 │  GridFS (PDFs)  │      └────────────────────────────────────┘
 └─────────────────┘
@@ -92,8 +92,8 @@ multer  (memory storage)
 extractor.js
   │── build extraction prompt
   │── runWithLLMPool(prompt)
-  │     └── try claude-haiku-5.5
-  │           └── on error → gemini-3.1-flash-lite → gemini-2.5-flash-lite → gpt-4o-mini → free router
+  │     └── try gemini-3.1-flash-lite
+  │           └── on error → gpt-4o-mini → claude-haiku-5.5 → gemini-2.5-flash-lite → free router
   │── parse JSON response
   │── merge with regex fallback (email, phone, skills) if LLM fails
   │
@@ -275,13 +275,13 @@ All prompts go through `runWithLLMPool` in `server/services/llmPool.js`. It iter
 
 | Priority | Model | Notes |
 |----------|-------|-------|
-| 1 (primary) | `anthropic/claude-haiku-5.5` | Fast, reliable JSON, ~1s response, $0.10/$0.50 per 1M tokens |
-| 2 | `google/gemini-3.1-flash-lite` | Different provider, cheap |
-| 3 | `google/gemini-2.5-flash-lite` | Cheapest fallback |
-| 4 | `openai/gpt-4o-mini` | Third provider |
+| 1 (primary) | `google/gemini-3.1-flash-lite` | Most consistent in the evaluation (rerun SD 0.13, 78% identical reruns), 0% failures, p50 1.7 s, $0.00051 per score |
+| 2 | `openai/gpt-4o-mini` | Different provider, 0% failures, p95 3.3 s, $0.00022 per score |
+| 3 | `anthropic/claude-haiku-5.5` | Former primary; 7.4% timeouts and 30 s p95 in the evaluation |
+| 4 | `google/gemini-2.5-flash-lite` | Cheapest ($0.00017 per score) but slow tail (p95 18.7 s) |
 | 5 | `openrouter/free` | Last resort, aggressively rate-limited |
 
-Override the chain with `LLM_MODELS=id1,id2,...` in `server/.env`. (`google/gemini-2.5-flash`, the original primary, was retired on OpenRouter in late 2026.)
+The order comes from the model comparison under [Evaluation](#evaluation). Agreement with human recruiters isn't measured yet, so this is a consistency, reliability and speed choice, not an accuracy one. Override the chain with `LLM_MODELS=id1,id2,...` in `server/.env`. (`google/gemini-2.5-flash`, the original primary, was retired on OpenRouter in late 2026.)
 
 ---
 
@@ -417,7 +417,7 @@ Each test was checked against a deliberately broken build: removing the blind fl
 | Frontend | React 19, Vite, React Router v6, Lucide icons |
 | Backend | Node.js, Express, express-session |
 | Database | MongoDB Atlas — Mongoose ODM + GridFS for raw PDFs |
-| AI | OpenRouter → Claude Haiku 5.5 (primary), Gemini / GPT fallbacks |
+| AI | OpenRouter → Gemini 3.1 Flash Lite (primary), GPT-4o mini / Claude Haiku / Gemini fallbacks |
 | Email | Nodemailer over Gmail SMTP |
 | Auth | express-session + connect-mongo (session stored in MongoDB) |
 | File parsing | pdf-parse (native), tesseract.js (OCR fallback) |

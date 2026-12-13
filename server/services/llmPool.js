@@ -13,10 +13,11 @@ const OPENROUTER_BASE = 'https://openrouter.ai/api/v1/chat/completions';
  * was silently failing over. Check https://openrouter.ai/api/v1/models when changing this list.
  */
 const DEFAULT_MODEL_CHAIN = [
-  'anthropic/claude-haiku-5.5',        // Primary — fast, strong JSON adherence, $0.10/$0.50 per 1M tokens
-  'google/gemini-3.1-flash-lite',      // Fallback 1
-  'google/gemini-2.5-flash-lite',      // Fallback 2
-  'openai/gpt-4o-mini',                // Fallback 3
+  // Order chosen from the 11 Dec 2026 evaluation (eval/results/report-2026-12-11.md):
+  'google/gemini-3.1-flash-lite',      // Primary — most consistent (rerun SD 0.13), 0% failures, p50 1.7 s
+  'openai/gpt-4o-mini',                // Fallback 1 — different provider, 0% failures, p95 3.3 s
+  'anthropic/claude-haiku-5.5',        // Fallback 2 — 7.4% timeouts and p95 30 s in the eval, so not first
+  'google/gemini-2.5-flash-lite',      // Fallback 3 — cheapest, but p95 18.7 s
   'openrouter/free',                   // Fallback 4 — free auto-router
 ];
 export const MODEL_CHAIN = (process.env.LLM_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
