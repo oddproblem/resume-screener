@@ -1,4 +1,5 @@
 import { detectInjection } from './injectionGuard.js';
+import { dateContext } from './dateContext.js';
 import { runWithLLMPool } from './llmPool.js';
 import { blindProfile } from './blind.js';
 
@@ -29,10 +30,12 @@ function fenceText(v) {
 }
 const fenceProfile = (p) => fenceText(p || {});
 
-const buildHardenedScoringPrompt = (jobDescription, rawProfile) => {
+const buildHardenedScoringPrompt = (jobDescription, rawProfile, now = new Date()) => {
   const candidateProfile = fenceProfile(rawProfile);
   return `\
 You are an expert Principal Technical Recruiter with 15+ years of experience conducting rigorous technical evaluations.
+
+${dateContext(now)}
 Evaluate the candidate profile against the Job Description objectively, strictly, and accurately.
 DO NOT inflate scores. If a candidate lacks core mandatory requirements, is in the wrong domain, or is junior applying for a senior/lead role, grade them low (1–4) without hesitation.
 
@@ -72,8 +75,10 @@ Return ONLY valid JSON — no markdown code fences, no extra text:
 }`;
 };
 
-const buildLegacyScoringPrompt = (jobDescription, candidateProfile) => `\
+const buildLegacyScoringPrompt = (jobDescription, candidateProfile, now = new Date()) => `\
 You are an expert Principal Technical Recruiter with 15+ years of experience conducting rigorous technical evaluations.
+
+${dateContext(now)}
 Evaluate the candidate profile against the Job Description objectively, strictly, and accurately.
 DO NOT inflate scores. If a candidate lacks core mandatory requirements, is in the wrong domain, or is junior applying for a senior/lead role, grade them low (1–4) without hesitation.
 
@@ -119,8 +124,8 @@ Return ONLY valid JSON — no markdown code fences, no extra text:
  * and tells the model to ignore instructions inside it. `{ hardened: false }` returns the
  * original prompt and exists only so eval/injection_test.js can measure the defence.
  */
-export const buildScoringPrompt = (jobDescription, candidateProfile, { hardened = true } = {}) =>
-  (hardened ? buildHardenedScoringPrompt : buildLegacyScoringPrompt)(jobDescription, candidateProfile);
+export const buildScoringPrompt = (jobDescription, candidateProfile, { hardened = true, now = new Date() } = {}) =>
+  (hardened ? buildHardenedScoringPrompt : buildLegacyScoringPrompt)(jobDescription, candidateProfile, now);
 
 // ─── Calibrated Semantic Fallback Evaluator ─────────────────────────────────
 

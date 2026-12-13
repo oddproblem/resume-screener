@@ -12,6 +12,7 @@ import dns from 'dns/promises';
 import net from 'net';
 import crypto from 'crypto';
 import { runWithLLMPool } from './llmPool.js';
+import { dateContext } from './dateContext.js';
 
 const UA = 'HRez-BackgroundCheck/1.0 (+public OSINT)';
 const TIMEOUT_MS = 7000;
@@ -329,14 +330,18 @@ function parseJSON(raw) {
   }
 }
 
-async function aiConsistency(candidate, findings) {
-  const prompt = `You are a careful, fair HR background-check analyst. Compare the candidate's resume claims with public OSINT findings.
+/** Prompt for the AI consistency summary. Exported for tests; `now` is injectable. */
+export function buildConsistencyPrompt(candidate, findings, now = new Date()) {
+  return `You are a careful, fair HR background-check analyst. Compare the candidate's resume claims with public OSINT findings.
+
+${dateContext(now)}
 
 Rules:
 - Only flag concrete contradictions or risks supported by the data (e.g. resume claims 5 years of Python but GitHub shows none and account is 3 months old; the GitHub profile's real name differs from the candidate's; a resume link returns "dead"; disposable email).
 - These are NOT red flags: a free email provider (gmail, proton, etc.), links with status "unverifiable" (site blocks bots, e.g. LinkedIn) or "unreachable" (timeout), and missing online presence. Many strong engineers have private work.
 - A matching username on another site may belong to a different person; never treat it as proof.
 - "matches" must cite facts that actually appear in the OSINT findings. Do not infer things the data doesn't show.
+- Dates: compare every resume date with today's date above. Do not flag a date as future or inconsistent unless it is after today.
 - Never comment on protected characteristics (age, gender, religion, ethnicity, health, etc.).
 - Be concise and neutral.
 
@@ -354,7 +359,10 @@ Return ONLY JSON:
   "redFlags": ["specific, evidence-backed concern", "..."],
   "followUps": ["question the recruiter could ask the candidate to clarify", "..."]
 }`;
-  const parsed = parseJSON(await runWithLLMPool(prompt));
+}
+
+async function aiConsistency(candidate, findings) {
+  const parsed = parseJSON(await runWithLLMPool(buildConsistencyPrompt(candidate, findings)));
   const arr = (v) => (Array.isArray(v) ? v.map(String).slice(0, 6) : []);
   return {
     trustLevel: ['High', 'Medium', 'Low', 'Insufficient data'].includes(parsed.trustLevel) ? parsed.trustLevel : 'Insufficient data',
